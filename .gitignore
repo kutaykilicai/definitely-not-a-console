@@ -41,3 +41,6 @@ test/root*/intro/
 # measurement helpers for the Xbox 360 work (need the local reference material)
 tools/x360/*.py
 test/root-switchref*/
+# the live-rendered PS5 intro: its sound (taken from the user's own video) and the traced mark/text stay local
+*-boot-audio.*
+ps5-boot-mark.json

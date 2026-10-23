@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## 1.5.2
+
+- PS5 açılış introsu isteğe bağlı olarak videodan değil, canlı çizimden oynar: WebGL ile ekranın kendi çözünürlüğünde (4K dahil, 60 kare/sn) hesaplanır, video sıkıştırmasından gelen kalıntılar, bloklaşma ve ölçekleme bulanıklığı kalmaz. Işık, toz ve parıltılar, düğme ve halkalar ile iki yazı satırı koddan çizilir; ses senin ses dosyandır, değiştirilmeden çalınır ve görüntüye saat verir.
+- Ayarlar > Intro Kalitesi: ekran çözünürlüğü ya da 3840x2160 çizip küçültme (kare süresi yetmezse kendiliğinden ekran çözünürlüğüne döner).
+- WebGL açılamazsa ya da ses dosyası eksikse eski video yolu (video yoksa çizilen intro) devreye girer.
+
 ## 1.5.1
 
 - Xbox düğmesine tek basış menüyü açar ya da öne getirir; oyun kapanmaz, arkada çalışmaya devam eder.
