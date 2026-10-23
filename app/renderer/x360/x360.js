@@ -21,6 +21,7 @@
     desktop: svg('<rect x="6" y="10" width="60" height="38" fill="none" stroke="currentColor" stroke-width="6"/><path d="M24 62h24M36 48v14" stroke="currentColor" stroke-width="6"/>'),
     grid: svg('<rect x="6" y="6" width="26" height="26" fill="currentColor"/><rect x="40" y="6" width="26" height="26" fill="currentColor"/><rect x="6" y="40" width="26" height="26" fill="currentColor"/><rect x="40" y="40" width="26" height="26" fill="currentColor"/>'),
     swap: svg('<path d="M14 26h40l-11-11M58 46H18l11 11" fill="none" stroke="currentColor" stroke-width="6"/>'),
+    store: svg('<path d="M12 18l4-10h40l4 10" fill="none" stroke="currentColor" stroke-width="5"/><rect x="12" y="18" width="48" height="40" fill="none" stroke="currentColor" stroke-width="5"/><path d="M24 32h24" stroke="currentColor" stroke-width="5"/>'),
     list: svg('<path d="M8 14h56M8 30h56M8 46h56M8 62h36" stroke="currentColor" stroke-width="6"/>'),
     exit: svg('<path d="M30 8H8v56h22" fill="none" stroke="currentColor" stroke-width="6"/><path d="M26 36h38M50 22l14 14-14 14" fill="none" stroke="currentColor" stroke-width="6"/>'),
   };
@@ -79,7 +80,8 @@
       this.o = opts;               // { el, t, api, sound, glyphMode(), action(kind, payload), lang() }
       this.el = opts.el;
       this.panels = []; this.nav = NAVX.initial(1); this.forcedScene = null;
-      this.el.innerHTML = '<div class="x-bg"></div><div class="x-theme"><div class="xt"></div><div class="xt"></div></div><div class="x-track"></div><div class="x-tabs"></div><div class="x-user"><span class="gt"></span><span class="pic"></span></div><div class="x-hints"></div>';
+      this.el.innerHTML = '<div class="x-bg"></div><div class="x-theme"><div class="xt"></div><div class="xt"></div></div><div class="x-track"></div><div class="x-tabs"></div><button type="button" class="x-close"></button><div class="x-user"><span class="gt"></span><span class="pic"></span></div><div class="x-hints"></div>';
+      this.el.querySelector('.x-close').addEventListener('mousedown', (e) => { e.preventDefault(); this.o.action('close', {}); });
       this.track = this.el.querySelector('.x-track'); this.tabsEl = this.el.querySelector('.x-tabs');
     }
     t(k) { return this.o.t(k); }
@@ -124,6 +126,8 @@
         ps5: { icon: 'swap', label: T('x360ToPs5') }, desktop: { icon: 'desktop', label: T('desktop') }, settings: { icon: 'gear', label: T('settings') },
         power: { icon: 'power', label: T('power') }, manage: { icon: 'list', label: T('manageGames') }, search: { icon: 'search', label: T('x360Search'), style: 'dark' },
         exit: { icon: 'exit', label: T('exitMenu') }, allgames: { icon: 'grid', label: T('x360AllGames') },
+        store: { icon: 'store', label: T('storeX360') },
+        close: { icon: 'power', label: T('closeMenu'), style: 'dark' },
       }[kind] || { icon: 'grid', label: kind };
       return { ...slot, kind, style: def.style || 'green', icon: def.icon, label: def.label };
     }
@@ -132,9 +136,9 @@
       const games = this.gamesOf(data);
       const S = HOME_SLOTS;
       const home = { id: 'home', label: this.t('x360TabHome'), width: 1233, tiles: [] };
-      home.tiles.push(this.sys('add', S.c1), this.sys('library', S.c2), this.sys('recent', S.c3));
+      home.tiles.push(this.sys('close', S.c1), this.sys('library', S.c2), this.sys('store', S.c3));
       const slots = ['feat', 'r1', 'r2', 'b1', 'b2', 'b3'];
-      const fill = ['ps5', 'desktop', 'settings', 'power', 'manage', 'exit'];
+      const fill = ['add', 'recent', 'ps5', 'desktop', 'settings', 'power', 'manage'];
       const gs = games.slice(0, 6);
       slots.forEach((s, i) => {
         if (gs[i]) home.tiles.push(this.gameTile(gs[i], S[s]));
@@ -152,6 +156,7 @@
       const apps = { id: 'apps', label: this.t('x360TabApps'), width: 2 * COL + GAP, tiles: [
         this.sys('ps5', { x: 0, y: RY[0], w: COL, h: ROW }), this.sys('desktop', { x: COL + GAP, y: RY[0], w: COL, h: ROW }),
         this.sys('allgames', { x: 0, y: RY[1], w: COL, h: ROW }), this.sys('manage', { x: COL + GAP, y: RY[1], w: COL, h: ROW }),
+        this.sys('store', { x: 0, y: RY[2], w: COL, h: ROW }),
       ] };
       const settings = { id: 'settings', label: this.t('settings').toLocaleLowerCase(this.o.lang()), width: 2 * COL + GAP, tiles: [
         this.sys('settings', { x: 0, y: RY[0], w: COL, h: ROW }), this.sys('power', { x: COL + GAP, y: RY[0], w: COL, h: ROW }),
@@ -185,6 +190,7 @@
       this.tabsEl.innerHTML = sc && sc.tabs ? sc.tabs.map((l, i) => `<div class="x-tab" data-t="${i}">${esc(l)}</div>`).join('')
         : this.panels.map((p, i) => `<div class="x-tab" data-p="${i}">${esc(p.label)}</div>`).join('');
       this.tabsEl.querySelectorAll('.x-tab[data-p]').forEach((e) => e.addEventListener('click', () => this.goPanel(+e.dataset.p)));
+      const xb = this.el.querySelector('.x-close'); if (xb) xb.innerHTML = `${IC.power}<span>${esc(this.t('closeMenu'))}</span>`;
       this.renderUser(); this.hints();
       this.layout(true);
     }

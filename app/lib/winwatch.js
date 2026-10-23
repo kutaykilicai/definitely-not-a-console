@@ -155,6 +155,8 @@ class WinHelper {
   watch(o) { const pad = o.pad === true ? 1 : Number(o.pad) || 0; return this.request(`watch ${o.esc ? 1 : 0} ${Math.round(o.escMs || 1000)} ${pad} ${Math.round(o.padMs || 1000)}`); }
   unwatch() { return this.request('unwatch'); }
   battery() { return this.request('battery'); }
+  // hwnd of the menu, or 0 when it is gone. Volume keys are handled there so Windows does not dim the screen.
+  volwin(hwnd) { return this.request(`volwin ${hwnd || 0}`); }
   // Quitting: the helper resumes anything it paused before it exits.
   close() {
     this.closed = true;

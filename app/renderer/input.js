@@ -33,9 +33,10 @@
         up: pressed(B.UP) || sy < 0, down: pressed(B.DOWN) || sy > 0,
         left: pressed(B.LEFT) || sx < 0, right: pressed(B.RIGHT) || sx > 0,
       };
+      const nBtn = Math.max(17, buttons.length || 0);
       if (this.prime) {
         this.prime = false;
-        for (let i = 0; i < 17; i++) this.prev[i] = pressed(i);
+        for (let i = 0; i < nBtn; i++) this.prev[i] = pressed(i);
         for (const d of DIRS) if (dirHeld[d]) this.dirState[d] = { next: Infinity };
         if (pressed(B.VIEW) || pressed(B.MENU)) this.comboUsed = true;
         return out;
@@ -64,10 +65,13 @@
       // View + Menu together = home (fallback when Game Bar/Steam owns the Guide button).
       if (pressed(B.VIEW) && pressed(B.MENU) && (edge(B.VIEW) || edge(B.MENU))) { out.push('home'); this.comboUsed = true; }
       if (release(B.MENU)) { if (!this.comboUsed) out.push('options'); }
-      if (release(B.VIEW)) { if (!this.comboUsed) out.push('tabToggle'); }
+      // View / Share: desktop on every menu (Games/Media stays on LB/RB). Extra HID buttons
+      // (Series Share, often index 17+) do the same.
+      if (release(B.VIEW)) { if (!this.comboUsed) out.push('desktop'); }
+      for (let i = 17; i < nBtn; i++) if (edge(i)) out.push('desktop');
       if (!pressed(B.VIEW) && !pressed(B.MENU)) this.comboUsed = false;
 
-      for (let i = 0; i < 17; i++) this.prev[i] = pressed(i);
+      for (let i = 0; i < nBtn; i++) this.prev[i] = pressed(i);
       return out;
     }
   }

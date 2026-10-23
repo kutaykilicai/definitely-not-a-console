@@ -1,0 +1,87 @@
+/* Per-console store. Original layout (PS Store / 360 Marketplace / Switch eShop proportions on
+   1920x1080). No official logos or artwork are bundled; covers come from the user's feed cache. */
+#store { position: absolute; inset: 0; z-index: 18; display: none; overflow: hidden; }
+#store.on { display: block; }
+
+#store.ps5 { background: #0b0c10; color: #f3f3f3; font-family: "Noto Sans", "Segoe UI", sans-serif; }
+#store.ps5 .st-bar { position: absolute; left: 0; right: 0; top: 0; height: 96px; display: flex; align-items: center; padding: 0 56px; background: linear-gradient(to bottom, #14161c, transparent); }
+#store.ps5 .st-brand { font-size: 28px; font-weight: 700; letter-spacing: 0.08em; }
+#store.ps5 .st-sub { margin-left: 18px; opacity: 0.55; font-size: 20px; }
+#store.ps5 .st-find { margin-left: auto; width: 420px; height: 52px; border-radius: 26px; background: #1c1f28; display: flex; align-items: center; padding: 0 18px; }
+#store.ps5 .st-find.focus { outline: 3px solid #fff; outline-offset: 3px; }
+#store.ps5 .st-q { flex: 1; border: 0; background: transparent; color: #fff; font-size: 20px; outline: none; font-family: inherit; }
+#store.ps5 .st-hero { position: absolute; left: 56px; top: 118px; width: 1808px; height: 520px; border-radius: 18px; overflow: hidden; background: #16181f; }
+#store.ps5 .st-hero .pic { position: absolute; inset: 0; background: center/cover no-repeat; filter: saturate(1.05); }
+#store.ps5 .st-hero .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(8,8,12,0.92) 0%, rgba(8,8,12,0.15) 55%, transparent 80%); }
+#store.ps5 .st-hero .tx { position: absolute; left: 48px; bottom: 40px; right: 48px; }
+#store.ps5 .st-hero h2 { margin: 0; font-size: 54px; font-weight: 700; line-height: 1.1; }
+#store.ps5 .st-hero p { margin: 12px 0 0; font-size: 22px; opacity: 0.78; }
+#store.ps5 .st-hero.focus { outline: 4px solid #fff; outline-offset: 4px; }
+#store.ps5 .st-rowt { position: absolute; left: 56px; top: 662px; font-size: 26px; font-weight: 600; }
+#store.ps5 .st-row { position: absolute; left: 56px; top: 706px; right: 56px; height: 292px; }
+#store.ps5 .st-tile { position: absolute; top: 0; width: 428px; height: 268px; border-radius: 14px; overflow: hidden; background: #1a1d26; }
+#store.ps5 .st-tile .pic { position: absolute; inset: 0; background: center/cover no-repeat; }
+#store.ps5 .st-tile .nm { position: absolute; left: 18px; right: 18px; bottom: 16px; font-size: 20px; font-weight: 600; text-shadow: 0 2px 8px #000; }
+#store.ps5 .st-tile.focus { outline: 4px solid #fff; outline-offset: 3px; }
+#store.ps5 .st-tile .ok { position: absolute; top: 12px; right: 12px; background: #2f6fd6; color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
+
+#store.x360 { background: #0a0a0a; color: #e8e8e8; font-family: "Segoe UI", "Noto Sans", sans-serif; }
+#store.x360 .st-bar { position: absolute; left: 0; right: 0; top: 0; height: 110px; display: flex; align-items: flex-end; padding: 0 72px 18px; background: linear-gradient(#1a1a1a, #0d0d0d); border-bottom: 3px solid #6fb33a; }
+#store.x360 .st-brand { font-size: 42px; font-weight: 300; letter-spacing: 0.04em; text-transform: lowercase; }
+#store.x360 .st-sub { margin-left: 20px; margin-bottom: 6px; opacity: 0.6; font-size: 20px; }
+#store.x360 .st-find { margin-left: auto; width: 380px; height: 44px; background: #222; display: flex; align-items: center; padding: 0 14px; margin-bottom: 2px; }
+#store.x360 .st-find.focus { outline: 3px solid #fff; }
+#store.x360 .st-q { flex: 1; border: 0; background: transparent; color: #e8e8e8; font-size: 20px; outline: none; font-family: inherit; }
+#store.x360 .st-hero { position: absolute; left: 72px; top: 150px; width: 1100px; height: 430px; background: #107c10; }
+#store.x360 .st-hero .pic { position: absolute; inset: 0; background: center/cover no-repeat; }
+#store.x360 .st-hero .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.75), transparent 50%); }
+#store.x360 .st-hero .tx { position: absolute; left: 36px; bottom: 28px; right: 36px; }
+#store.x360 .st-hero h2 { margin: 0; font-size: 44px; font-weight: 300; }
+#store.x360 .st-hero p { margin: 10px 0 0; font-size: 20px; opacity: 0.85; }
+#store.x360 .st-hero.focus { outline: 3px solid #fff; }
+#store.x360 .st-side { position: absolute; left: 1194px; top: 150px; width: 654px; height: 430px; }
+#store.x360 .st-side .st-tile { position: absolute; width: 654px; height: 134px; background: #1c1c1c; }
+#store.x360 .st-side .st-tile .pic { position: absolute; left: 0; top: 0; width: 220px; height: 134px; background: center/cover no-repeat; }
+#store.x360 .st-side .st-tile .nm { position: absolute; left: 240px; right: 16px; top: 40px; font-size: 24px; }
+#store.x360 .st-rowt { position: absolute; left: 72px; top: 612px; font-size: 22px; text-transform: lowercase; color: #6fb33a; }
+#store.x360 .st-row { position: absolute; left: 72px; top: 650px; right: 72px; height: 330px; }
+#store.x360 .st-row .st-tile { position: absolute; top: 0; width: 338px; height: 300px; background: #141414; }
+#store.x360 .st-row .st-tile .pic { position: absolute; inset: 0 0 70px 0; background: center/cover no-repeat; }
+#store.x360 .st-row .st-tile .nm { position: absolute; left: 14px; right: 14px; bottom: 16px; font-size: 18px; }
+#store.x360 .st-tile.focus { outline: 3px solid #fff; }
+#store.x360 .st-tile .ok { position: absolute; top: 8px; right: 8px; background: #6fb33a; color: #111; font-size: 13px; padding: 3px 8px; }
+
+#store.switch { font-family: "Noto Sans", "Segoe UI", sans-serif; }
+#store.switch[data-theme="white"] { background: #ebebeb; color: #2d2d2d; }
+#store.switch[data-theme="black"] { background: #343434; color: #fff; }
+#store.switch .st-bar { position: absolute; left: 0; right: 0; top: 0; height: 88px; display: flex; align-items: center; padding: 0 80px; }
+#store.switch[data-theme="white"] .st-bar { background: #fff; box-shadow: 0 1px 0 #d8d8d8; }
+#store.switch[data-theme="black"] .st-bar { background: #2a2a2a; }
+#store.switch .st-brand { font-size: 30px; font-weight: 700; }
+#store.switch .st-sub { margin-left: 16px; opacity: 0.5; font-size: 18px; }
+#store.switch .st-find { margin-left: auto; width: 400px; height: 48px; border-radius: 24px; display: flex; align-items: center; padding: 0 16px; }
+#store.switch[data-theme="white"] .st-find { background: #f4f4f4; }
+#store.switch[data-theme="black"] .st-find { background: #1f1f1f; }
+#store.switch .st-find.focus { box-shadow: 0 0 0 4px #ff5a46; }
+#store.switch .st-q { flex: 1; border: 0; background: transparent; color: inherit; font-size: 18px; outline: none; font-family: inherit; }
+#store.switch .st-hero { position: absolute; left: 80px; top: 120px; width: 1760px; height: 420px; border-radius: 8px; overflow: hidden; background: #d45; }
+#store.switch .st-hero .pic { position: absolute; inset: 0; background: center/cover no-repeat; }
+#store.switch .st-hero .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.55), transparent 50%); }
+#store.switch .st-hero .tx { position: absolute; left: 40px; bottom: 28px; right: 40px; color: #fff; }
+#store.switch .st-hero h2 { margin: 0; font-size: 48px; font-weight: 700; }
+#store.switch .st-hero p { margin: 10px 0 0; font-size: 22px; opacity: 0.9; }
+#store.switch .st-hero.focus { box-shadow: 0 0 0 6px #ff5a46; }
+#store.switch .st-rowt { position: absolute; left: 80px; top: 568px; font-size: 24px; font-weight: 700; }
+#store.switch .st-row { position: absolute; left: 80px; top: 612px; right: 80px; height: 380px; }
+#store.switch .st-tile { position: absolute; top: 0; width: 400px; height: 340px; border-radius: 6px; overflow: hidden; background: #fff; }
+#store.switch[data-theme="black"] .st-tile { background: #4f4f4f; }
+#store.switch .st-tile .pic { position: absolute; left: 0; right: 0; top: 0; height: 250px; background: center/cover no-repeat; }
+#store.switch .st-tile .nm { position: absolute; left: 16px; right: 16px; bottom: 18px; font-size: 20px; font-weight: 600; }
+#store.switch .st-tile.focus { box-shadow: 0 0 0 5px #ff5a46; }
+#store.switch .st-tile .ok { position: absolute; top: 10px; right: 10px; background: #e60012; color: #fff; font-size: 13px; padding: 3px 8px; border-radius: 4px; }
+
+#store .st-empty { position: absolute; left: 80px; top: 200px; font-size: 28px; opacity: 0.6; }
+#store .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#store.x360 .st-side .st-tile .pic img { width: 220px; height: 134px; }
+#store.x360 .st-row .st-tile .pic img { inset: 0 0 70px 0; height: auto; }
+#store.switch .st-tile .pic img { height: 250px; bottom: auto; }

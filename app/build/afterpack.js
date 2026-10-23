@@ -1,10 +1,10 @@
 // electron-builder afterPack hook: puts the app icon and version info into the exe with resedit,
 // so the Windows build can be made on Linux without wine (signAndEditExecutable is off).
-const fs = require('fs'); const path = require('path');
+const fs = require('fs'); const path = require('path'); const { pathToFileURL } = require('url');
 exports.default = async (context) => {
   if (context.electronPlatformName !== 'win32') return;
-  const ResEdit = await import(path.join(__dirname, '..', '..', 'tools', 'node', 'node_modules', 'resedit', 'dist', 'index.js'));
-  const PELibrary = await import(path.join(__dirname, '..', '..', 'tools', 'node', 'node_modules', 'pe-library', 'dist', 'index.js'));
+  const ResEdit = await import(pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'node', 'node_modules', 'resedit', 'dist', 'index.js')).href);
+  const PELibrary = await import(pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'node', 'node_modules', 'pe-library', 'dist', 'index.js')).href);
   const info = context.packager.appInfo;
   fs.rmSync(path.join(context.appOutDir, 'resources', 'default_app.asar'), { force: true }); // Electron's demo app, unused
   const exe = path.join(context.appOutDir, `${info.productFilename}.exe`);

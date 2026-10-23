@@ -28,6 +28,7 @@
     music: svg('0 0 32 32', '<path fill="currentColor" d="M12 6l14-3v17.5a4 4 0 1 1-2.4-3.7V8.6L14.4 10.6v13a4 4 0 1 1-2.4-3.7z"/>'),
     chart: svg('0 0 32 32', '<path fill="currentColor" d="M5 26h22v2.4H5zM7 16h4v8H7zm7-6h4v14h-4zm7 3h4v11h-4z"/>'),
     update: svg('0 0 32 32', '<path d="M25 13a9.5 9.5 0 1 0 .6 6" fill="none" stroke="currentColor" stroke-width="2.6"/><path fill="currentColor" d="M27 6v9h-9z"/>'),
+    store: svg('0 0 32 32', '<path d="M6 11l2-6h16l2 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M7 11h18v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 18h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'),
     battery: svg('0 0 32 32', '<rect x="3" y="10" width="23" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="26.5" y="13.5" width="2.5" height="5" fill="currentColor"/>'),
     image: svg('0 0 32 32', '<rect x="5" y="7" width="22" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path fill="currentColor" d="M8 22l6-7 4 4.5 3-3 4 5.5z"/><circle cx="21" cy="12.5" r="2" fill="currentColor"/>'),
     edit: svg('0 0 32 32', '<path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" d="M6 26l1.4-5.6L21 6.8l4.2 4.2-13.6 13.6zM18.4 9.4l4.2 4.2"/>'),

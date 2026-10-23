@@ -129,6 +129,28 @@ const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
       <item><title>Gran Turismo 4 PC Port</title><link>https://e/z/</link><pubDate>Wed, 21 Oct 2026 00:00:00 +0000</pubDate><category>decompilations-recompilations</category></item></channel></rss>`;
     const items = PT.markInstalled(PT.parseRss(xml, { category: 'decompilations-recompilations' }), ['Shadow of the Colossus', 'Naruto: Rise of a Ninja']);
     assert.equal(items.length, 2); assert.equal(items[0].installed, true); assert.equal(items[1].installed, false); assert.equal(items[0].date, '2026-10-22T00:00:00.000Z');
+    assert.equal(PT.guessConsole({ title: 'Tears of the Kingdom Eden' }), 'switch');
+    assert.equal(PT.guessConsole({ title: 'inFAMOUS Second Son shadPS4' }), 'ps5');
+    assert.equal(PT.guessConsole({ title: 'Naruto Xbox 360 recomp' }), 'x360');
+    assert.equal(PT.parseOgImage('<meta property="og:image" content="https://cdn.example/cover.jpg">'), 'https://cdn.example/cover.jpg');
+    assert.equal(PT.parseOgImage('<meta name="twitter:image" content="https://cdn.example/t.png">'), 'https://cdn.example/t.png');
+    assert.equal(PT.parseOgImage('<meta property="og:image" content="https://thegamingemporium.com/Images/Games/manager-3967-4c7ae59fcd557f22.webp">'), 'https://thegamingemporium.com/Images/Games/manager-3967-4c7ae59fcd557f22.webp');
+    assert.equal(PT.parseOgImage('<img class="game-page__image" src="/Images/Games/x.webp">', 'https://thegamingemporium.com/game/gt4/'), 'https://thegamingemporium.com/Images/Games/x.webp');
+    const withPic = `<rss><channel><item><title>GT4</title><link>https://e/g/</link><pubDate>Thu, 22 Oct 2026 00:00:00 +0000</pubDate><category>decompilations-recompilations</category><enclosure url="https://cdn.example/gt4.webp" type="image/webp"/></item></channel></rss>`;
+    assert.equal(PT.parseRss(withPic, { category: 'decompilations-recompilations' })[0].imageUrl, 'https://cdn.example/gt4.webp');
+  });
+  await ok('enrichFeed: og:image is saved next to the feed item', async () => {
+    const dir = path.join(tmp, 'store-art');
+    const jpeg = Buffer.alloc(64, 0xff);
+    const fetchFn = async (url) => {
+      if (/\/game\//.test(url)) return { ok: true, text: async () => '<meta property="og:image" content="https://cdn.example/cover.jpg">' };
+      return { ok: true, arrayBuffer: async () => jpeg, headers: { get: () => 'image/jpeg' } };
+    };
+    const out = await PT.enrichFeed([{ title: 'GT4', link: 'https://e/game/gt4/' }], { fetchFn, cacheDir: dir, fileUrl: (p) => 'file://' + p.replace(/\\/g, '/') });
+    assert.ok(out[0].image && out[0].image.startsWith('file://'));
+    assert.equal(fs.readdirSync(dir).length, 1);
+    const again = await PT.enrichFeed(out, { fetchFn: async () => { throw new Error('should use cache'); }, cacheDir: dir, fileUrl: (p) => 'file://' + p.replace(/\\/g, '/') });
+    assert.equal(again[0].image, out[0].image);
   });
   await gh0.close(); fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`${n} ports tests passed`);

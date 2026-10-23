@@ -24,7 +24,11 @@ module.exports = ({ win, runner, FILES, readJson }) => {
     try {
       await sleep(1500);
       let s = await st(); let v = await vis();
-      check('starts in the Switch menu (state.console = switch)', s.c === 'switch' && v.s && !v.p && !v.x, JSON.stringify({ s, v }));
+      check('fresh start is PlayStation even if state.console was Switch', s.c === 'ps5' && v.p && !v.s, JSON.stringify({ s, v }));
+      await press('consoleNext'); await settle();
+      await press('consoleNext'); await settle();
+      s = await st(); v = await vis();
+      check('two next-console switches reach the Switch menu', s.c === 'switch' && v.s && !v.p && !v.x, JSON.stringify({ s, v }));
       const ids = await js('window.__ps5.ndash.tiles.filter((x) => x.kind === "game").map((x) => x.game.id)');
       const N = MANY ? 15 : 5;
       check('Switch row: only console=switch games, most recent first', ids.every((x) => /^sw-/.test(x)) && ids[0] === 'sw-1' && ids.length === Math.min(N, 12), ids.join(','));

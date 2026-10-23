@@ -470,10 +470,13 @@ module.exports = ({ app, win, runner, FILES, readJson }) => {
         check('Kurulum: Otomatik kur saved to ports.json (per game)', pj.ports.find((p) => p.id === 'ornek').mode === 'auto' && pj.ports.find((p) => p.id === 'taze').mode === 'notify');
         await pick(/^Kurulum/); await sleep(300);
         await press('back'); await sleep(300);
-        await pick(/^Yeni portlar/); r = await rows(); info.feed = r;
-        check('Yeni portlar: decompilations only, the installed one marked', r.length === 2 && /kurulu/.test(r[0]) && !/kurulu/.test(r[1]), r.join(' | '));
-        await shot('ps5_new_ports');
         await press('back'); await sleep(250); await press('back'); await sleep(250); await press('back'); await sleep(250);
+        await js('window.__ps5.openList("store")'); await sleep(400);
+        const store = await js('[...document.querySelectorAll("#store .st-hero h2, #store .st-tile .nm")].map((e) => e.textContent)');
+        info.feed = store;
+        check('Store: decompilations only, the installed one marked', store.length === 2 && /Örnek/.test(store[0]) && /kurulu/i.test(await js('(document.querySelector("#store .ok")||{}).textContent||""')), store.join(' | '));
+        await shot('ps5_new_ports');
+        await press('back'); await sleep(250);
         // a game running: the background check does nothing (no network)
         const ug = await js('window.__ps5.items.find((x) => x.id === "port-a") ? 1 : 0');
         void ug;

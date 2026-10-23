@@ -53,12 +53,12 @@ ok('A=select B=back LB/RB=tabs Guide=home X/Y passthrough', () => {
   assert.deepEqual(m.update(pad([B.RB]), [0, 0], 64), ['tabNext']);
   assert.deepEqual(m.update(pad([B.GUIDE]), [0, 0], 80), ['home']);
 });
-ok('Menu fires options on release; View toggles tab on release', () => {
+ok('Menu fires options on release; View / Share goes to the desktop', () => {
   const m = new INPUT.PadMapper();
   assert.deepEqual(m.update(pad([B.MENU]), [0, 0], 0), []);
   assert.deepEqual(m.update(pad([]), [0, 0], 16), ['options']);
   assert.deepEqual(m.update(pad([B.VIEW]), [0, 0], 32), []);
-  assert.deepEqual(m.update(pad([]), [0, 0], 48), ['tabToggle']);
+  assert.deepEqual(m.update(pad([]), [0, 0], 48), ['desktop']);
 });
 ok('View+Menu together = home, without options/tab side effects', () => {
   const m = new INPUT.PadMapper();

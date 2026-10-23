@@ -20,6 +20,9 @@
 //                                      2 hold Back+Start only (dnac-padwatch takes the Guide button),
 //                                      3 hold Back+Start, and one press of Guide (src "guide")
 //   unwatch                            stop that (the hook is removed)
+//   volwin <hwnd|0>                    while this window's process is in front, volume keys change the
+//                                      master volume here and are swallowed, so Windows does not dim
+//                                      the fullscreen menu behind its volume indicator. 0 clears it.
 //   quit
 //
 // Anything this helper suspended is resumed when it exits, also when PS5 Menu itself goes away,
@@ -31,6 +34,9 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dwmapi.h>
+#include <objbase.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -314,6 +320,54 @@ static void cmd_battery(void) {
   snprintf(buf + n, sizeof buf - n, "]}"); put_line(buf);
 }
 
+// Volume keys while the menu is the foreground app. Windows draws a black curtain behind its
+// volume indicator on a fullscreen window; swallowing the key and stepping the endpoint volume
+// leaves the picture up. Any other app, including a running game, still gets the keys.
+static volatile HWND g_vol_hwnd;
+static volatile LONG g_vol_delta, g_vol_mute;
+static HHOOK g_volhook;
+static IAudioEndpointVolume *g_ep;
+static const CLSID k_clsid_en = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
+static const IID k_iid_en = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } };
+static const IID k_iid_ep = { 0x5CDF2C82, 0x841E, 0x4546, { 0x97, 0x22, 0x0C, 0xF7, 0x40, 0x78, 0x22, 0x9A } };
+
+static void vol_open(void) {
+  if (g_ep) return;
+  IMMDeviceEnumerator *en = NULL; IMMDevice *dev = NULL;
+  if (FAILED(CoCreateInstance(&k_clsid_en, NULL, CLSCTX_ALL, &k_iid_en, (void **)&en)) || !en) return;
+  if (FAILED(en->lpVtbl->GetDefaultAudioEndpoint(en, eRender, eConsole, &dev)) || !dev) { en->lpVtbl->Release(en); return; }
+  dev->lpVtbl->Activate(dev, &k_iid_ep, CLSCTX_ALL, NULL, (void **)&g_ep);
+  dev->lpVtbl->Release(dev); en->lpVtbl->Release(en);
+}
+static void vol_apply(void) {
+  LONG d = InterlockedExchange(&g_vol_delta, 0), m = InterlockedExchange(&g_vol_mute, 0);
+  if (!d && !m) return;
+  vol_open();
+  if (!g_ep) return;
+  while (d > 0) { g_ep->lpVtbl->VolumeStepUp(g_ep, NULL); d--; }
+  while (d < 0) { g_ep->lpVtbl->VolumeStepDown(g_ep, NULL); d++; }
+  while (m-- > 0) { BOOL muted = FALSE; g_ep->lpVtbl->GetMute(g_ep, &muted); g_ep->lpVtbl->SetMute(g_ep, !muted, NULL); }
+}
+static int vol_menu_front(void) {
+  HWND w = g_vol_hwnd; if (!w || !IsWindow(w)) return 0;
+  HWND fg = GetForegroundWindow(); if (!fg) return 0;
+  DWORD a = 0, b = 0; GetWindowThreadProcessId(w, &a); GetWindowThreadProcessId(fg, &b);
+  return a && a == b;
+}
+static LRESULT CALLBACK vol_kb(int code, WPARAM wp, LPARAM lp) {
+  if (code == HC_ACTION && vol_menu_front()) {
+    const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
+    int down = !(k->flags & LLKHF_UP);
+    if (k->vkCode == VK_VOLUME_UP || k->vkCode == VK_VOLUME_DOWN || k->vkCode == VK_VOLUME_MUTE) {
+      if (down && k->vkCode == VK_VOLUME_UP) InterlockedIncrement(&g_vol_delta);
+      else if (down && k->vkCode == VK_VOLUME_DOWN) InterlockedDecrement(&g_vol_delta);
+      else if (down && k->vkCode == VK_VOLUME_MUTE) InterlockedIncrement(&g_vol_mute);
+      return 1;
+    }
+  }
+  return CallNextHookEx(NULL, code, wp, lp);
+}
+
 static LRESULT CALLBACK kb_hook(int code, WPARAM wp, LPARAM lp) {
   if (code == HC_ACTION) {
     const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
@@ -331,9 +385,12 @@ static void fire(const char *src) {
 static DWORD WINAPI watch_thread(LPVOID p) {
   (void)p; MSG m;
   PeekMessageW(&m, NULL, WM_USER, WM_USER, PM_NOREMOVE);   // make the message queue
+  CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+  g_volhook = SetWindowsHookExW(WH_KEYBOARD_LL, vol_kb, GetModuleHandleW(NULL), 0);
   SetEvent(g_wready);
   SetTimer(NULL, 0, 16, NULL);
   while (GetMessageW(&m, NULL, 0, 0) > 0) {
+    if (m.message == WM_TIMER) vol_apply();
     if (m.message == WM_ARM) {
       if (g_esc_on && !g_hook) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, kb_hook, GetModuleHandleW(NULL), 0);
       if (!g_esc_on && g_hook) { UnhookWindowsHookEx(g_hook); g_hook = NULL; }
@@ -358,17 +415,25 @@ static DWORD WINAPI watch_thread(LPVOID p) {
   return 0;
 }
 
+static void ensure_wthread(void) {
+  if (g_wtid) return;
+  load_xinput();
+  g_wready = CreateEventW(NULL, TRUE, FALSE, NULL);
+  HANDLE t = CreateThread(NULL, 0, watch_thread, NULL, 0, &g_wtid);
+  if (t) { WaitForSingleObject(g_wready, 2000); CloseHandle(t); } else g_wtid = 0;
+}
+static HWND parse_h(const char *s);
+static void cmd_volwin(const char *a) {
+  g_vol_hwnd = (a && a[0] && strcmp(a, "0") != 0) ? parse_h(a) : NULL;
+  ensure_wthread();
+  out("{\"ok\":%s}", g_wtid ? "true" : "false");
+}
 static void cmd_watch(const char *a, const char *b, const char *c, const char *d) {
   g_esc_on = a && atoi(a); g_esc_ms = b ? (unsigned)atoi(b) : 1000;
   g_pad_on = c ? atoi(c) : 0; if (g_pad_on < 0 || g_pad_on > 3) g_pad_on = 1; g_pad_ms = d ? (unsigned)atoi(d) : 1000;
   if (g_esc_ms < 200) g_esc_ms = 200;
   if (g_pad_ms < 200) g_pad_ms = 200;
-  if (!g_wtid) {
-    load_xinput();
-    g_wready = CreateEventW(NULL, TRUE, FALSE, NULL);
-    HANDLE t = CreateThread(NULL, 0, watch_thread, NULL, 0, &g_wtid);
-    if (t) { WaitForSingleObject(g_wready, 2000); CloseHandle(t); } else g_wtid = 0;
-  }
+  ensure_wthread();
   BOOL ok = g_wtid && PostThreadMessageW(g_wtid, WM_ARM, 0, 0);
   out("{\"ok\":%s,\"esc\":%s,\"pad\":%s,\"xinput\":\"%s\",\"guide\":%s}", ok ? "true" : "false",
       g_esc_on ? "true" : "false", g_pad_on && g_xget ? "true" : "false", g_xdll, g_xguide ? "true" : "false");
@@ -432,6 +497,7 @@ int main(void) {
     else if (!strcmp(cmd, "term")) cmd_term(strtok_s(NULL, " ", &ctx));
     else if (!strcmp(cmd, "watch")) { char *a = strtok_s(NULL, " ", &ctx), *b = strtok_s(NULL, " ", &ctx), *c = strtok_s(NULL, " ", &ctx), *d = strtok_s(NULL, " ", &ctx); cmd_watch(a, b, c, d); }
     else if (!strcmp(cmd, "unwatch")) cmd_unwatch();
+    else if (!strcmp(cmd, "volwin")) cmd_volwin(strtok_s(NULL, " ", &ctx));
     else if (!strcmp(cmd, "battery")) cmd_battery();
     else out("{\"ok\":false,\"error\":\"unknown command\"}");
     flush();

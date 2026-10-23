@@ -346,8 +346,8 @@ function createWindow(reopen = null) {
     if (reopen) me.setOpacity(0);
     if (!flag('offscreen')) me.show();
     pinTop(true); me.focus(); me.moveTop();
-    // From a game (hold Esc / Xbox button) Windows may keep the focus on the game; the helper takes it.
-    if (reopen === 'home' && seamless() && !FAKE) helper.foreground(hwndOf(me)).catch(() => {});
+    if ((isWin || FAKE) && helper.available && !flag('screenshot')) helper.foreground(hwndOf(me)).catch(() => {});
+    armVolumeKeys(me);
     if (reopen) fadeWindow(0, 1, 320);
   });
   startBlocker();
@@ -374,8 +374,13 @@ function createWindow(reopen = null) {
 
 // Game is up: take the menu off the screen completely. The main process (and the window helper)
 // keeps running without any window and waits for the game to end.
+function armVolumeKeys(w) {
+  if (!helper.volwin || !(isWin || FAKE) || !helper.available) return;
+  helper.volwin(w && !w.isDestroyed() ? hwndOf(w) : 0).catch(() => {});
+}
 function closeMenuForGame() {
   const w = win; if (!w || w.isDestroyed()) return;
+  armVolumeKeys(null);
   w.forGame = true; win = null; pending.length = 0;
   try { w.setAlwaysOnTop(false); } catch { /* */ }
   w.destroy();
@@ -428,6 +433,31 @@ function showLauncher() {
   if (canTop()) win.setFullScreen(true);
   // Windows may refuse to hand focus to a background process; topmost keeps the menu visible anyway.
   pinTop(true); win.focus(); win.moveTop();
+  armVolumeKeys(win);
+  try { win.webContents.focus(); } catch { /* */ }
+}
+function focusMenu() {
+  if (!win || win.isDestroyed()) return;
+  showLauncher();
+  if ((isWin || FAKE) && helper.available) helper.foreground(hwndOf(win)).catch(() => {});
+}
+const BROWSER_EXES = ['chrome.exe', 'msedge.exe', 'firefox.exe', 'brave.exe', 'opera.exe', 'vivaldi.exe'];
+async function openExternalFront(url) {
+  pinTop(false);
+  if (win && !win.isDestroyed()) {
+    try { win.setAlwaysOnTop(false); } catch { /* */ }
+    if (canTop() && win.isFullScreen()) win.setFullScreen(false);
+    win.minimize();
+  }
+  await shell.openExternal(url);
+  if (!(isWin || FAKE) || !helper.available) return;
+  for (let i = 0; i < 12; i++) {
+    await sleep(250);
+    const snap = await helper.snap(0, BROWSER_EXES).catch(() => null);
+    const ws = ((snap && snap.windows) || []).filter((w) => w.visible && !w.minimized && w.w > 240 && w.h > 180);
+    const w = ws.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    if (w) { await helper.foreground(w.hwnd).catch(() => {}); return; }
+  }
 }
 
 // ---------- seamless launch ----------
@@ -945,7 +975,7 @@ function guideShortcut() {
   log('guide', phase);
   if (session && phase === 'playing' && seamless() && session.hwnd) { if (!session.busy) goHome(session); return; }
   homeShortcut();
-  setTimeout(() => { if (win && !win.isDestroyed() && (isWin || FAKE) && helper.available) helper.foreground(hwndOf(win)).catch(() => {}); }, 150);
+  setTimeout(() => focusMenu(), 80);
 }
 
 // The Share button (read by dnac-padwatch.exe, which also shows the Windows desktop): the menu and
@@ -1010,7 +1040,8 @@ ipcMain.handle('updates', async (_e, cmd, id, arg) => {
   if (cmd === 'rollback') return updater.rollback(id);
   if (cmd === 'set') return updater.setPort(id, arg || {});
   if (cmd === 'add') return updater.addPort(arg || {});
-  if (cmd === 'open') { const r = updater.view().feed.items.find((x) => x.link === id) || updater.view().results.find((x) => x.url === id); if (r) shell.openExternal(id); return !!r; }
+  if (cmd === 'open') { const r = updater.view().feed.items.find((x) => x.link === id) || updater.view().results.find((x) => x.url === id); if (r) await openExternalFront(id); return !!r; }
+  if (cmd === 'art') { await updater.feed(false).catch((e) => { try { updater.logLine('feed error', e.message); } catch { /* */ } }); return updater.view(); }
   return null;
 });
 ipcMain.handle('launch', async (_e, id, opts = {}) => {
@@ -1145,9 +1176,11 @@ ipcMain.handle('window', (_e, cmd) => {
   // back to the game; if no game is actually running any more, say so and keep the menu up
   if (cmd === 'hide' && !runner.running) return 'none';
   if (cmd === 'hide') { if (session && seamless()) return resumeGame(); pinTop(false); win.setFullScreen(false); win.hide(); }
-  if (cmd === 'quit') { if (needsQuitQuestion()) askQuit(); else app.quit(); }
+  if (cmd === 'quit') { if (needsQuitQuestion()) askQuit(); else { if (padwatch) padwatch.closedByUser(); app.quit(); } }
   if (cmd === 'devtools') win.webContents.toggleDevTools();
+  if (cmd === 'focus') focusMenu();
 });
+ipcMain.handle('desktop', () => { desktopShortcut(); return true; });
 ipcMain.handle('power', (_e, cmd) => {
   if (!isWin) return false;
   if (cmd === 'shutdown') execFile('shutdown.exe', ['/s', '/t', '0'], { windowsHide: true });
@@ -1170,17 +1203,25 @@ const single = flag('screenshot') || app.requestSingleInstanceLock();
 if (!single) app.quit();
 // dnac-padwatch starts the exe again: "--from-pad --guide" for the Xbox button, "--from-pad" when a
 // controller connects. Both bring the running menu up.
+function closedAgo() {
+  try { const t = Number(fs.readFileSync(path.join(DATA, 'cache', 'menu-closed.txt'), 'utf8')); return t ? Date.now() - t : Infinity; } catch { return Infinity; }
+}
 app.on('second-instance', (_e, argv) => {
   argv = argv || [];
+  if (quitting) return;
   if (argv.includes('--desktop')) desktopShortcut();
   else if (argv.includes('--guide')) guideShortcut();
-  else homeShortcut();
+  else if (argv.includes('--from-pad') && closedAgo() < 10000) log('ignored pad open: menu just closed');
+  else { homeShortcut(); setTimeout(() => focusMenu(), 80); }
 });
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (flag('screenshot') || process.env.PS5MENU_SHOT_DPR) app.commandLine.appendSwitch('force-device-scale-factor', process.env.PS5MENU_SHOT_DPR || '1'); // tests: render at 125 % / 150 %
 
 app.whenReady().then(() => {
+  // A face button that closed the menu (or the same press, still held) must not start it again.
+  // The Xbox button is the way back in.
+  if (flag('from-pad') && !flag('guide') && !flag('desktop') && closedAgo() < 10000) { log('ignored pad open: menu just closed'); app.quit(); return; }
   protocol.handle('ps5file', (req) => {
     const u = new URL(req.url);
     const p = decodeURIComponent(u.pathname.replace(/^\//, ''));

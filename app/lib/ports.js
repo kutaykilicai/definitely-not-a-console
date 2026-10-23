@@ -307,6 +307,15 @@ async function rollback(port, { backupsDir, running = () => false, log = () => {
 }
 
 // ---------- new ports feed (RSS) ----------
+function rssImage(x) {
+  const enc = /<enclosure[^>]*url=["']([^"']+)["'][^>]*type=["']image\//i.exec(x)
+    || /<enclosure[^>]*type=["']image\/[^"']*["'][^>]*url=["']([^"']+)["']/i.exec(x);
+  if (enc) return enc[1].trim();
+  const media = /<media:(?:content|thumbnail)[^>]*url=["']([^"']+)["']/i.exec(x);
+  if (media) return media[1].trim();
+  const img = /<img[^>]+src=["'](https?:[^"']+)["']/i.exec(x);
+  return img ? img[1].trim() : '';
+}
 function parseRss(xml, { category } = {}) {
   const items = [];
   for (const m of String(xml || '').matchAll(/<item>([\s\S]*?)<\/item>/g)) {
@@ -314,7 +323,9 @@ function parseRss(xml, { category } = {}) {
     const cats = [...x.matchAll(/<category>([\s\S]*?)<\/category>/g)].map((c) => c[1].trim());
     if (category && !cats.includes(category)) continue;
     const dec = (s) => s.replace(/&#43;/g, '+').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-    items.push({ title: dec(tag('title')), link: dec(tag('link')), date: new Date(dec(tag('pubDate'))).toISOString() });
+    const row = { title: dec(tag('title')), link: dec(tag('link')), date: new Date(dec(tag('pubDate'))).toISOString() };
+    const img = rssImage(x); if (img) row.imageUrl = dec(img);
+    items.push(row);
   }
   return items;
 }
@@ -322,6 +333,72 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a
 function markInstalled(items, names) {
   const ns = names.map(norm).filter(Boolean);
   return items.map((it) => { const t = norm(it.title); return { ...it, installed: ns.some((n) => t.includes(n) || n.includes(t)) }; });
+}
+// Which console store a new port belongs on (title / link keywords from The Gaming Emporium).
+function guessConsole(it) {
+  const s = `${(it && it.title) || ''} ${(it && it.link) || ''}`.toLowerCase();
+  if (/\b(switch|nintendo|eden|yuzu|ryujinx|nso|totk|botw|zelda|mario|smash|splatoon|pokemon|pokémon|kirby|metroid)\b/.test(s)) return 'switch';
+  if (/\b(xbox|x360|360|xenia|series|naruto|halo|gears|fable|forza|stuntman)\b/.test(s)) return 'x360';
+  if (/\b(ps5|ps4|ps3|playstation|shadps4|sotc|infamous|gow)\b/.test(s)) return 'ps5';
+  return 'ps5';
+}
+const ART_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const ART_MAX = 8 * 1024 * 1024;
+function absUrl(u, base) {
+  const s = String(u || '').trim();
+  if (!s) return '';
+  try { const href = new URL(s, base || undefined).href; return /^https?:\/\//i.test(href) ? href : ''; }
+  catch { return /^https?:\/\//i.test(s) ? s : ''; }
+}
+function parseOgImage(html, base) {
+  const t = String(html || '');
+  const m = t.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i)
+    || t.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i)
+    || t.match(/<img[^>]+class=["'][^"']*game-page__image[^"']*["'][^>]+src=["']([^"']+)["']/i)
+    || t.match(/<img[^>]+src=["']([^"']+)["'][^>]+class=["'][^"']*game-page__image/i);
+  return absUrl(m && m[1], base);
+}
+function imageExt(url, ctype) {
+  const u = String(url || '').split('?')[0].toLowerCase();
+  if (/\.(jpe?g|png|webp|gif)$/.test(u)) return u.replace(/^.*\.(jpe?g|png|webp|gif)$/, (_, e) => (e === 'jpeg' ? 'jpg' : e));
+  if (/png/i.test(ctype || '')) return 'png';
+  if (/webp/i.test(ctype || '')) return 'webp';
+  if (/gif/i.test(ctype || '')) return 'gif';
+  return 'jpg';
+}
+async function mapLimit(arr, n, fn) {
+  const out = new Array(arr.length); let i = 0;
+  const worker = async () => { for (;;) { const k = i++; if (k >= arr.length) return; out[k] = await fn(arr[k], k); } };
+  await Promise.all(Array.from({ length: Math.min(n, Math.max(arr.length, 1)) }, worker));
+  return out;
+}
+// Download og:image from each article into cacheDir. Keeps already-cached files. Failures stay empty.
+async function enrichFeed(items, { fetchFn = globalThis.fetch, cacheDir, fileUrl = (p) => p } = {}) {
+  if (!cacheDir) return (items || []).map((it) => ({ ...it, console: it.console || guessConsole(it) }));
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const one = async (it) => {
+    const row = { ...it, console: it.console || guessConsole(it) };
+    const id = crypto.createHash('sha1').update(String(it.link || it.title || '')).digest('hex').slice(0, 16);
+    const have = ['jpg', 'png', 'webp', 'gif'].map((e) => P.join(cacheDir, `${id}.${e}`)).find(exists);
+    if (have) { row.image = fileUrl(have); return row; }
+    const remote = /^https?:\/\//i.test(it.image) ? it.image : (it.imageUrl || '');
+    try {
+      let imgUrl = absUrl(remote, it.link);
+      if (!imgUrl && it.link && /^https?:\/\//i.test(it.link)) {
+        const page = await fetchFn(it.link, { headers: { 'User-Agent': ART_UA, Accept: 'text/html' }, redirect: 'follow' });
+        if (page && page.ok) imgUrl = parseOgImage(await page.text(), it.link);
+      }
+      if (!imgUrl) return row;
+      const img = await fetchFn(imgUrl, { headers: { 'User-Agent': ART_UA, Referer: it.link || imgUrl, Accept: 'image/webp,image/*,*/*;q=0.8' }, redirect: 'follow' });
+      if (!img || !img.ok) return row;
+      const ext = imageExt(imgUrl, img.headers && img.headers.get && img.headers.get('content-type'));
+      const dest = P.join(cacheDir, `${id}.${ext}`);
+      const buf = Buffer.from(await img.arrayBuffer());
+      if (buf.length > 32 && buf.length <= ART_MAX) { fs.writeFileSync(dest, buf); row.image = fileUrl(dest); }
+    } catch { /* page or image missing: tile uses a colour fallback */ }
+    return row;
+  };
+  return mapLimit(items || [], 4, one);
 }
 
 // Download with fetch (follows GitHub's redirect to its CDN) into file.part, then rename.
@@ -380,4 +457,4 @@ function seedFromGames(games, existing = []) {
   return out;
 }
 
-module.exports = { KNOWN, seedFromGames, downloadTo, sidecarSha, DEFAULTS, MARKER, versionOfTag, cmpVersion, detectInstalled, GitHub, pickRelease, assetOf, holdReasons, summarize, checkAll, protectedBy, globRe, walk, backup, listBackups, restore, pruneBackups, install, rollback, parseRss, markInstalled, sha256File, readJson, writeJson };
+module.exports = { KNOWN, seedFromGames, downloadTo, sidecarSha, DEFAULTS, MARKER, versionOfTag, cmpVersion, detectInstalled, GitHub, pickRelease, assetOf, holdReasons, summarize, checkAll, protectedBy, globRe, walk, backup, listBackups, restore, pruneBackups, install, rollback, parseRss, markInstalled, guessConsole, parseOgImage, enrichFeed, sha256File, readJson, writeJson };

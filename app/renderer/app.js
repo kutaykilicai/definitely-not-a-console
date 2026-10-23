@@ -103,6 +103,7 @@
       if (data.settings.rowStart !== 'none') list.unshift({ kind: 'desktop', id: '_desktop' });
       list.push({ kind: 'add', id: '_add' });
       list.push({ kind: 'library', id: '_library' });
+      list.push({ kind: 'store', id: '_store' });
     }
     return list;
   }
@@ -132,7 +133,7 @@
         if (!it.g.installed) d.classList.add('dim');
       } else {
         d.classList.add('sys');
-        d.innerHTML = it.kind === 'desktop' ? ICONS.desktop : it.kind === 'add' ? ICONS.plus : ICONS.library;
+        d.innerHTML = it.kind === 'desktop' ? ICONS.desktop : it.kind === 'add' ? ICONS.plus : it.kind === 'store' ? (ICONS.store || ICONS.library) : ICONS.library;
       }
       d.addEventListener('mousedown', (e) => { e.preventDefault(); mouseTile(i); });
       row.appendChild(d);
@@ -169,7 +170,7 @@
     rt.style.left = `${NAV.tileX(nav.row, nav.row) + 168 + 17}px`;
     if (!it) { rt.querySelector('.text').textContent = ''; rt.querySelector('.badge').textContent = ''; return; }
     rt.querySelector('.badge').textContent = it.kind === 'game' ? (it.g.badge || '') : '';
-    rt.querySelector('.text').textContent = it.kind === 'game' ? it.g.title : it.kind === 'desktop' ? t('desktop') : it.kind === 'add' ? t('addGame') : t('library');
+    rt.querySelector('.text').textContent = it.kind === 'game' ? it.g.title : it.kind === 'desktop' ? t('desktop') : it.kind === 'add' ? t('addGame') : it.kind === 'store' ? t('store') : t('library');
   }
 
   // ---------- hero / background ----------
@@ -216,6 +217,7 @@
       dimmed = !g.installed;
     } else if (it.kind === 'desktop') { title = t('desktop'); desc = data.settings.language === 'en' ? 'Minimise the menu and go to the Windows desktop.' : 'Menüyü küçültüp Windows masaüstüne geç.'; label = t('openDesktop'); }
     else if (it.kind === 'add') { const first = libraryEmpty(); title = first ? t('firstRunTitle') : t('addGame'); desc = first ? t('firstRunDesc') : t('addDesc'); label = t('add'); }
+    else if (it.kind === 'store') { title = t('storePs5'); desc = t('storeHint'); label = t('open'); }
     else { title = t('library'); desc = data.settings.language === 'en' ? 'All your games in one place.' : 'Tüm oyunların tek bir yerde.'; label = t('open'); }
     logo.querySelector('.logotext').textContent = title;
     // Upper-casing follows the title's own language: "inFAMOUS" must not become "İNFAMOUS" under lang=tr.
@@ -749,7 +751,6 @@
         const ver = r ? `${r.installed || '?'}${r.estimate ? '*' : ''}${r.latest && r.status !== 'current' ? ` → ${r.latest}` : ''}` : '';
         rows.push({ label: p.title, icon: ICONS.update || ICONS.library, value: busy() && upd.job.id === p.id ? t('updBusy') : [ver, updStatus(r)].filter(Boolean).join('  ·  '), stay: true, run: () => portOverlay(p.id) });
       }
-      rows.push({ label: t('updNew'), icon: ICONS.library, value: upd.feed && upd.feed.items && upd.feed.items.length ? String(upd.feed.items.length) : '', stay: true, run: () => feedOverlay() });
       return rows;
     };
     const o = listOverlay({ entries, full: true, title: t('updates'), keepOpen: true });
@@ -787,15 +788,32 @@
     const o = listOverlay({ entries, full: true, title: p().title, keepOpen: true }); o.kind = 'port';
     pushOverlay(o);
   }
-  function feedOverlay() {
-    const items = (upd.feed && upd.feed.items) || [];
-    if (!items.length) { textOverlay(t('updNew'), [['', t('updFeedNone')]]); return; }
-    const o = listOverlay({ full: true, title: t('updNew'), keepOpen: true, entries: items.map((it) => ({ label: it.title, icon: it.installed ? ICONS.check : ICONS.library, value: `${it.installed ? `${t('updInstalled')} · ` : ''}${new Date(it.date).toLocaleDateString(data.settings.language === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'short' })}`, stay: true, run: () => api.updates('open', it.link) })) });
-    o.kind = 'feed'; pushOverlay(o);
+  let storeView = null;
+  async function storeOverlay() {
+    if (!upd) upd = await api.updates('view');
+    const el = document.createElement('div'); el.id = 'store';
+    storeView = new window.STORE.View(el);
+    const pack = () => ({ items: (upd.feed && upd.feed.items) || [], consoleId, theme: data.settings.switchTheme, t, lang: data.settings.language });
+    storeView.open(pack());
+    const o = {
+      kind: 'store', el,
+      render() { storeView.open(pack(), true); },
+      input(a) {
+        const r = storeView.input(a);
+        if (!r) return;
+        if (r.type === 'close') popOverlay();
+        else if (r.type === 'open' && r.item && r.item.link) api.updates('open', r.item.link);
+        else if (r.type === 'focus') SOUND.play('focus');
+        else if (r.type === 'bump') SOUND.play('bump');
+      },
+      hints: [['Y', t('search')], ['A', t('storeOpen')], ['B', t('back')]],
+    };
+    pushOverlay(o);
+    api.updates('art').then((v) => { if (!v) return; upd = v; if (overlays.includes(o) && o.render) o.render(); }).catch(() => {});
   }
   // after a background check: a quiet toast for releases not announced before (never during a game)
   function onUpdatesChanged(v) {
-    upd = v; overlays.forEach((x) => (x.kind === 'updates' || x.kind === 'port') && x.render && x.render());
+    upd = v; overlays.forEach((x) => (x.kind === 'updates' || x.kind === 'port' || x.kind === 'store') && x.render && x.render());
     if (ndash) ndash.setBadge('updates', updCount() > 0);
     if (running || CAPTURE || !v || v.job) return;
     const seen = (data.state && data.state.updSeen) || {}; let changed = false;
@@ -908,8 +926,9 @@
   function activate(i) {
     const it = items[i]; if (!it) return;
     if (it.kind === 'game') launch(it.g);
-    else if (it.kind === 'desktop') { SOUND.play('select'); api.window('minimize'); }
+    else     if (it.kind === 'desktop') { SOUND.play('select'); api.window('minimize'); }
     else if (it.kind === 'library') { SOUND.play('select'); libraryOverlay(); }
+    else if (it.kind === 'store') { SOUND.play('select'); storeOverlay(); }
     else if (it.kind === 'add') { SOUND.play('select'); editOverlay(null); }
   }
 
@@ -927,7 +946,8 @@
     else if (kind === 'settings') { SOUND.play('select'); settingsOverlay(); }
     else if (kind === 'power') { SOUND.play('select'); powerMenu(); }
     else if (kind === 'manage') { SOUND.play('select'); manageOverlay(); }
-    else if (kind === 'exit') { SOUND.play('select'); api.window('quit'); }
+    else if (kind === 'exit' || kind === 'close') { SOUND.play('select'); api.window('quit'); }
+    else if (kind === 'store') { SOUND.play('select'); storeOverlay(); }
   }
   function ensureX360() {
     if (xdash) return xdash;
@@ -955,8 +975,10 @@
       choiceDialog({ title: t('nswConsoles'), options: [{ label: 'PlayStation 5', run: () => setTimeout(() => switchConsole('down', 'ps5'), 60) }, { label: 'Xbox 360', run: () => setTimeout(() => switchConsole('up', 'x360'), 60) }, { label: t('cancel') }], cancel: 2 });
     } else if (kind === 'manage') { SOUND.play('select'); manageOverlay(); }
     else if (kind === 'updates') { SOUND.play('select'); updatesOverlay(); }
+    else if (kind === 'store') { SOUND.play('select'); storeOverlay(); }
     else if (kind === 'settings') { SOUND.play('select'); settingsOverlay(); }
     else if (kind === 'power') { SOUND.play('select'); powerMenu(); }
+    else if (kind === 'close') { SOUND.play('select'); api.window('quit'); }
   }
   function ensureNsw() {
     if (ndash) return ndash;
@@ -1060,10 +1082,11 @@
     // During a boot intro: A/Enter (and the other buttons) skip it; directions and the console
     // switch (L3/R3, PageUp/PageDown) are swallowed.
     if (bootP.on) {
-      if (['select', 'back', 'home', 'options', 'any', 'x', 'y'].includes(a)) bootP.skip();
+      if (['select', 'back', 'home', 'options', 'any', 'x', 'y', 'desktop'].includes(a)) bootP.skip();
       return;
     }
     if ($('#intro').classList.contains('on')) { if (['select', 'home', 'back', 'options'].includes(a) || a === 'any') dismissIntro(); return; }
+    if (a === 'desktop') { SOUND.play('select'); if (api.desktop) api.desktop(); else api.window('minimize'); return; }
     if (a === 'home') { closeAll(); }
     // Console switch: L3 / PageUp = previous menu, R3 / PageDown = next one. Not while a dialog or
     // overlay is open, during a switch, or while a game is being started.
@@ -1088,7 +1111,7 @@
       else if (f.type === 'activate') activate(f.index);
       else if (f.type === 'menu') { const it = items[f.index]; if (it && it.kind === 'game') gameMenu(it.g, prevZone === 'row' ? 'row' : 'btn'); }
       else if (f.type === 'card') { const g = items[f.row].g; SOUND.play('select'); if (f.index === 0) infoOverlay(g); else if (f.index === 1) api.open('game-folder', g.id); else editOverlay(g); }
-      else if (f.type === 'open') { SOUND.play('select'); if (f.what === 'search') libraryOverlay(); else if (f.what === 'settings') settingsOverlay(); else if (f.what === 'profile') powerMenu(); }
+      else if (f.type === 'open') { SOUND.play('select'); if (f.what === 'search') libraryOverlay(); else if (f.what === 'settings') settingsOverlay(); else if (f.what === 'profile') powerMenu(); else if (f.what === 'close') api.window('quit'); }
     }
   }
 
@@ -1118,6 +1141,11 @@
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && escGuard && (e.repeat || performance.now() < escGuard)) { e.preventDefault(); return; }
     if (e.target && e.target.tagName === 'INPUT') return;   // text fields handle their own keys
+    const top = overlays[overlays.length - 1];
+    if (top && top.kind === 'store' && storeView && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.key.length === 1 && !e.repeat) { e.preventDefault(); setMode('keyboard'); storeView.type(e.key); return; }
+      if (e.key === 'Backspace' && storeView.q) { e.preventDefault(); storeView.type('\b'); return; }
+    }
     const a = INPUT.keyAction(e);
     // A held PageUp/PageDown must not switch again and again with the key repeat.
     if ((a === 'consolePrev' || a === 'consoleNext') && e.repeat) { e.preventDefault(); return; }
@@ -1135,6 +1163,7 @@
       const m = mappers[p.index] || (mappers[p.index] = new INPUT.PadMapper({ prime: true }));
       const acts = m.update(p.buttons, p.axes, now);   // always fed, so a press during the game is not seen as new later
       if (!padAllowed()) continue;
+      if (acts.length && !document.hasFocus() && api.window) api.window('focus');
       if (acts.length) { setMode('pad'); document.body.classList.add('nocursor'); }
       for (const a of acts) dispatch(a);
     }
@@ -1197,6 +1226,7 @@
     document.documentElement.lang = st.language || 'tr';
     $('.tab[data-t="0"]').textContent = t('games'); $('.tab[data-t="1"]').textContent = t('media');
     $('.tb[data-t="2"]').innerHTML = ICONS.search; $('.tb[data-t="3"]').innerHTML = ICONS.gear;
+    const closeTb = $('.tb.close'); if (closeTb) closeTb.innerHTML = `${ICONS.power}<span class="cl">${esc(t('closeMenu'))}</span>`;
     const pic = $('.avatar .pic');
     if (data.user.avatar) { pic.style.backgroundImage = cssUrl(data.user.avatar); pic.textContent = ''; } else pic.textContent = (st.username || 'K').slice(0, 1).toUpperCase();
     $('#mediaempty .t').textContent = t('noMedia'); $('#mediaempty .h').textContent = t('noMediaHint');
@@ -1278,7 +1308,8 @@
     };
     setInterval(quietCheck, 150);
     if (forced.tab) nav.tab = forced.tab;
-    consoleId = CONS.normalize(forced.console || (data.state && data.state.console));
+    // Fresh start is always PlayStation. After a game (REOPEN) the menu you launched from comes back.
+    consoleId = CONS.normalize(forced.console || (REOPEN && data.state && data.state.console) || 'ps5');
     if (forced.scrim === false) stage.classList.add('noscrim');
     refresh((REOPEN && data.running) || (data.state && data.state.focusId));
     if (forced.row != null) { nav.row = forced.row; onFocusChanged(true); }
@@ -1315,7 +1346,7 @@
       try { await api.capture(); } finally { api.captureDone(); }
     }
     window.__ps5 = { dispatch, get nav() { return nav; }, get items() { return items; }, get overlays() { return overlays.length; },
-      get console() { return consoleId; }, get boot() { return bootP.on ? bootP.active.kind : null; }, skipBoot: () => bootP.skip(), get switching() { return switching; }, get guardInfo() { return { switching, launching, busyMs: Math.round(guard.busyUntil - performance.now()), consoleId, running: !!running, bootWanted: { ps5: bootWanted('ps5'), x360: bootWanted('x360'), switch: bootWanted('switch') }, bootActive: !!bootP.active, shown: data && data.boot && data.boot.shown }; }, get x360() { return xdash && xdash.current(); }, get xdash() { return xdash; }, get nsw() { return ndash && ndash.current(); }, get ndash() { return ndash; }, get music() { return MUSIC.state(); }, get musicEvents() { return MUSIC.events; }, themeFocus, openList: (w) => (w === 'library' ? libraryOverlay() : w === 'manage' ? manageOverlay() : settingsOverlay()),
+      get console() { return consoleId; }, get boot() { return bootP.on ? bootP.active.kind : null; }, skipBoot: () => bootP.skip(), get switching() { return switching; }, get guardInfo() { return { switching, launching, busyMs: Math.round(guard.busyUntil - performance.now()), consoleId, running: !!running, bootWanted: { ps5: bootWanted('ps5'), x360: bootWanted('x360'), switch: bootWanted('switch') }, bootActive: !!bootP.active, shown: data && data.boot && data.boot.shown }; }, get x360() { return xdash && xdash.current(); }, get xdash() { return xdash; }, get nsw() { return ndash && ndash.current(); }, get ndash() { return ndash; }, get music() { return MUSIC.state(); }, get musicEvents() { return MUSIC.events; }, themeFocus, openList: (w) => (w === 'library' ? libraryOverlay() : w === 'manage' ? manageOverlay() : w === 'store' ? storeOverlay() : settingsOverlay()),
       launchScreen: (mode, id) => launchScreen(mode, data.games.find((g) => g.id === id)) };
   }
   main().catch((e) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:20px;top:20px;color:#f88;z-index:99;font:16px monospace;white-space:pre-wrap">${esc(e.stack || e)}</pre>`); });

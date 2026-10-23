@@ -29,6 +29,8 @@
 #x360 .x-theme .xt.on { opacity: 1; }
 
 /* Gamertag and gamerpic, top right */
+#x360 .x-close { position: absolute; z-index: 6; left: 48px; top: 46px; height: 52px; padding: 0 18px 0 14px; display: flex; align-items: center; gap: 10px; background: #1c1c1c; color: #fff; border: 0; font: 22px var(--x-font); cursor: pointer; }
+#x360 .x-close svg { width: 28px; height: 28px; }
 #x360 .x-user { position: absolute; right: 136px; margin-right: var(--xr, 0px); top: 53px; height: 48px; display: flex; align-items: center; }
 #x360 .x-user .gt { font-size: 30px; line-height: 48px; font-weight: 400; margin-right: 15.5px; color: rgb(226,225,228); text-shadow: 1px 1px 2px rgba(0,0,0,0.35), 0 0 1px rgba(255,255,255,0.5); letter-spacing: 0; }
 #x360 .x-user .pic { width: 48px; height: 48px; background: var(--x-green) center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 28px; }

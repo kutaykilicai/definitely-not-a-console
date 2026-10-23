@@ -1,6 +1,6 @@
 // Pure navigation logic for the home screen. No DOM, so it can be tested in Node.
 (function (root) {
-  const TOP = ['tab-games', 'tab-media', 'search', 'settings', 'profile'];
+  const TOP = ['tab-games', 'tab-media', 'search', 'settings', 'profile', 'close'];
 
   function initial(defaultRow = 0) {
     return { tab: 'games', zone: 'row', row: defaultRow, action: 0, card: 0, top: 0, defaultRow };

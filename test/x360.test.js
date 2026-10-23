@@ -109,6 +109,9 @@ ok('pad: L3 while steering, or held long, does not switch', () => {
 ok('pad: up/down, X and Y map as in 1.3', () => {
   assert.deepEqual(padRun([[16, [12]], [16, []], [16, [13]], [16, []], [16, [2]], [16, []], [16, [3]]]), ['up', 'down', 'x', 'y']);
 });
+ok('pad: View / Share release goes to the desktop', () => {
+  assert.deepEqual(padRun([[16, [8]], [16, []]]), ['desktop']);
+});
 ok('keyboard: PageUp/PageDown switch, no X/Y letter keys, nothing else changed', () => {
   const k = (key, o = {}) => INPUT.keyAction({ key, ...o });
   assert.equal(k('PageUp'), 'consolePrev'); assert.equal(k('PageDown'), 'consoleNext');

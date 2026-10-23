@@ -19,6 +19,7 @@
     consoles: svg(`<path ${S} d="M10 18h26l-6-6M38 30H12l6 6"/>`),
     manage: svg(`<path ${S} d="M16 13h23M16 24h23M16 35h23"/><circle cx="10" cy="13" r="2" fill="currentColor"/><circle cx="10" cy="24" r="2" fill="currentColor"/><circle cx="10" cy="35" r="2" fill="currentColor"/>`),
     updates: svg(`<rect ${S} x="13" y="7" width="22" height="34" rx="2.5"/><path ${S} d="M24 15v13M19 23l5 5 5-5"/><path ${S} d="M19 34h10"/>`),
+    store: svg(`<path ${S} d="M10 12l2-6h24l2 6M10 12h28v24a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z"/><path ${S} d="M18 22h12"/>`),
     settings: svg(`<circle ${S} cx="24" cy="24" r="8"/><path ${S} d="M24 6v6M24 36v6M6 24h6M36 24h6M11.3 11.3l4.2 4.2M32.5 32.5l4.2 4.2M11.3 36.7l4.2-4.2M32.5 15.5l4.2-4.2"/>`),
     power: svg(`<path ${S} d="M24 8v15"/><path ${S} d="M15 14a13 13 0 1 0 18 0"/>`),
     all: svg(`<rect x="10" y="10" width="10" height="10" rx="2" fill="currentColor"/><rect x="28" y="10" width="10" height="10" rx="2" fill="currentColor"/><rect x="10" y="28" width="10" height="10" rx="2" fill="currentColor"/><rect x="28" y="28" width="10" height="10" rx="2" fill="currentColor"/>`),
@@ -31,11 +32,13 @@
     { kind: 'library', icon: 'library', label: 'library', fill: true, color: 'var(--n-red)' },
     { kind: 'stats', icon: 'stats', label: 'stats', color: 'var(--n-green)' },
     { kind: 'add', icon: 'add', label: 'addGame', color: 'var(--n-orange)' },
+    { kind: 'store', icon: 'store', label: 'storeSwitch', fill: true, color: 'var(--n-red)' },
     { kind: 'desktop', icon: 'desktop', label: 'desktop', color: 'var(--n-blue)' },
     { kind: 'consoles', icon: 'consoles', label: 'nswConsoles', color: 'var(--n-teal)' },
     { kind: 'manage', icon: 'manage', label: 'manageGames', color: 'var(--n-glyph)' },
     { kind: 'updates', icon: 'updates', label: 'updates', color: 'var(--n-glyph)' },
     { kind: 'settings', icon: 'settings', label: 'settings', color: 'var(--n-glyph)' },
+    { kind: 'close', icon: 'power', label: 'closeMenu', fill: true, color: 'var(--n-red)' },
     { kind: 'power', icon: 'power', label: 'power', color: 'var(--n-glyph)' },
   ];
 

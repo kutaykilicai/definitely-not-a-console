@@ -72,18 +72,30 @@ class Updater {
     this.autoInstall().catch((e) => this.logLine('auto error', e.message));
     return this.view();
   }
-  // 'Yeni portlar': the site's RSS (once a day; ETag so an unchanged feed costs nothing)
+  // 'Yeni portlar': the site's RSS (once a day; ETag so an unchanged feed costs nothing).
+  // Covers are filled even when the RSS itself is still fresh — opening the store must not wait 24 h.
   async feed(force) {
     const f = this.state.feed || (this.state.feed = { items: [] });
-    if (!force && this.now() - (f.at || 0) < 24 * 3600e3) return f;
-    const h = { 'User-Agent': 'DefinitelyNotAConsole-updates (once a day)' }; if (f.etag) h['If-None-Match'] = f.etag;
-    const r = await this.fetchFn(this.feedUrl, { headers: h });
-    f.at = this.now();
-    if (r.status === 304) return f;
-    if (!r.ok) throw new Error(`feed ${r.status}`);
-    const items = PT.parseRss(await r.text(), { category: PT.DEFAULTS.feed.category });
-    const d = await this.doc(); const names = [...d.ports.map((p) => p.title.replace(/\(.*?\)/g, '')), ...(await this.games()).map((g) => g.title)].filter(Boolean);
-    f.items = PT.markInstalled(items, names).slice(0, 30); f.etag = (r.headers.get && r.headers.get('etag')) || null;
+    const art = path.join(this.dataDir, 'cache', 'store-art');
+    const fileUrl = (p) => (p ? `ps5file://local/${encodeURIComponent(p)}` : null);
+    const stale = !!force || !(f.items && f.items.length) || this.now() - (f.at || 0) >= 24 * 3600e3;
+    if (stale) {
+      const h = { 'User-Agent': 'DefinitelyNotAConsole-updates (once a day)' }; if (f.etag) h['If-None-Match'] = f.etag;
+      const r = await this.fetchFn(this.feedUrl, { headers: h });
+      f.at = this.now();
+      if (r.status !== 304) {
+        if (!r.ok) throw new Error(`feed ${r.status}`);
+        const items = PT.parseRss(await r.text(), { category: PT.DEFAULTS.feed.category });
+        const d = await this.doc(); const names = [...d.ports.map((p) => p.title.replace(/\(.*?\)/g, '')), ...(await this.games()).map((g) => g.title)].filter(Boolean);
+        f.items = PT.markInstalled(items, names).slice(0, 30);
+        f.etag = (r.headers.get && r.headers.get('etag')) || null;
+      }
+    }
+    const need = (f.items || []).some((it) => !it.image);
+    if (need || stale) {
+      f.items = await PT.enrichFeed(f.items || [], { fetchFn: this.fetchFn, cacheDir: art, fileUrl });
+      this.save();
+    }
     return f;
   }
   result(id) { return (this.state.results || []).find((r) => r.id === id); }

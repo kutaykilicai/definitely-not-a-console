@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('ps5', {
   hideGame: (id) => ipcRenderer.invoke('hide-game', id),
   open: (what, id) => ipcRenderer.invoke('open', what, id),
   window: (cmd) => ipcRenderer.invoke('window', cmd),
+  desktop: () => ipcRenderer.invoke('desktop'),
   power: (cmd) => ipcRenderer.invoke('power', cmd),
   capture: (file) => ipcRenderer.invoke('capture', file),
   captureDone: () => ipcRenderer.send('capture-done'),

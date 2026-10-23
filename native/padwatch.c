@@ -143,7 +143,7 @@ static void settle(void) {
 typedef struct { WORD wButtons; BYTE lt, rt; SHORT lx, ly, rx, ry; } xpad_t;
 typedef struct { DWORD packet; xpad_t pad; } xstate_t;
 typedef DWORD (WINAPI *xget_t)(DWORD, xstate_t *);
-static xget_t g_xget; static pw_btn_t g_gb[4]; static unsigned long long g_xnext[4];
+static xget_t g_xget; static pw_btn_t g_gb[4]; static pw_btn_t g_any[4]; static unsigned long long g_xnext[4];
 static void load_xinput(void) {
   static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll" };
   for (int i = 0; i < 2 && !g_xget; i++) { HMODULE m = LoadLibraryA(dlls[i]); if (m) g_xget = (xget_t)(void *)GetProcAddress(m, (LPCSTR)(ULONG_PTR)100); }
@@ -157,7 +157,16 @@ static void poll_guide(void) {
     if (!g_gb[i].known && t < g_xnext[i]) continue;      // empty slot: look again every 2 s
     xstate_t st; ZeroMemory(&st, sizeof st);
     int conn = g_xget(i, &st) == 0; if (!conn) g_xnext[i] = t + 2000;
-    if (!pw_edge(&g_gb[i], conn, conn && (st.pad.wButtons & 0x0400))) continue;
+    int guide = conn && (st.pad.wButtons & 0x0400);
+    int any = conn && ((st.pad.wButtons & ~0x0400) || st.pad.lt > 20 || st.pad.rt > 20);
+    if (pw_edge(&g_any[i], conn, any) && any) {
+      int menu, game; scan_procs(&menu, &game);
+      unsigned long long closed = closed_at_tick();
+      // The press that chose "Menüden Çık" must not bring the menu straight back.
+      if (closed && t >= closed && t - closed < g_pw.quiet_ms) logf_("wake pad=%lu skipped (menu just closed)", (unsigned long)i);
+      else if (menu && !game && !fg_is_menu()) { logf_("wake pad=%lu", (unsigned long)i); launch_menu(1); }
+    }
+    if (!pw_edge(&g_gb[i], conn, guide)) continue;
     int menu, game; scan_procs(&menu, &game);
     int why; int act = pw_guide(&g_pw, t, menu, guide_enabled(), &why);
     logf_("guide pad=%lu menu=%d game=%d -> %s (%s)", (unsigned long)i, menu, game, act == PW_OPEN ? "open" : act == PW_FRONT ? "front" : "none", pw_why_name[why]);
@@ -175,7 +184,8 @@ static sdev_t *share_dev(HANDLE d) {
   sdev_t *s = &g_sd[g_sd_next]; g_sd_next = (g_sd_next + 1) % 8;
   free(s->pp); ZeroMemory(s, sizeof *s); s->dev = d;
   RID_DEVICE_INFO info; UINT sz = sizeof info; info.cbSize = sizeof info;
-  if (GetRawInputDeviceInfoW(d, RIDI_DEVICEINFO, &info, &sz) == (UINT)-1 || info.dwType != RIM_TYPEHID || info.hid.dwVendorId != 0x045E) return s;
+  if (GetRawInputDeviceInfoW(d, RIDI_DEVICEINFO, &info, &sz) == (UINT)-1 || info.dwType != RIM_TYPEHID) return s;
+  if (info.hid.dwVendorId && info.hid.dwVendorId != 0x045E) return s;
   UINT ps = 0; GetRawInputDeviceInfoW(d, RIDI_PREPARSEDDATA, NULL, &ps);
   if (ps && (s->pp = (PHIDP_PREPARSED_DATA)malloc(ps)) && GetRawInputDeviceInfoW(d, RIDI_PREPARSEDDATA, s->pp, &ps) != (UINT)-1) {
     HIDP_CAPS caps; if (HidP_GetCaps(s->pp, &caps) == HIDP_STATUS_SUCCESS && caps.NumberInputButtonCaps) {
@@ -285,8 +295,12 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cl, int show) {
   RegisterClassW(&wc);
   HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"DNAC PadWatch", WS_POPUP, 0, 0, 0, 0, NULL, NULL, hi, NULL);   // never shown
   // gamepads, joysticks: notifications, and input reports in the background for the Share button
-  RAWINPUTDEVICE rid[2] = { { 1, 5, RIDEV_DEVNOTIFY | RIDEV_INPUTSINK, h }, { 1, 4, RIDEV_DEVNOTIFY | RIDEV_INPUTSINK, h } };
-  RegisterRawInputDevices(rid, 2, sizeof rid[0]);
+  RAWINPUTDEVICE rid[3] = {
+    { 1, 5, RIDEV_DEVNOTIFY | RIDEV_INPUTSINK, h },
+    { 1, 4, RIDEV_DEVNOTIFY | RIDEV_INPUTSINK, h },
+    { 0x0C, 1, RIDEV_DEVNOTIFY | RIDEV_INPUTSINK, h },   // Consumer Control: Series Share (0xB2 Record)
+  };
+  RegisterRawInputDevices(rid, 3, sizeof rid[0]);
   DEV_BROADCAST_DEVICEINTERFACE_W f; ZeroMemory(&f, sizeof f); f.dbcc_size = sizeof f; f.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE; f.dbcc_classguid = XUSB_IFACE;
   HDEVNOTIFY dn = RegisterDeviceNotificationW(h, &f, DEVICE_NOTIFY_WINDOW_HANDLE);
   logf_("start pads=%d menu=%ls", g_pw.pads, g_menu);

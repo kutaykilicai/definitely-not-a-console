@@ -48,6 +48,10 @@ body.nocursor, body.nocursor * { cursor: none !important; }
 #topbar .right { position: absolute; right: 88px; top: 0; height: 125px; display: flex; align-items: flex-start; }
 #topbar .icons { display: flex; align-items: center; height: 50px; margin-top: 37.5px; gap: 54px; margin-right: 96px; }
 .tb { position: relative; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; color: #fff; }
+.tb.close { width: auto; height: 50px; padding: 0 18px 0 14px; gap: 8px; border-radius: 25px; background: rgba(255,255,255,0.1); }
+.tb.close .ico { width: 26px; height: 26px; }
+.tb.close .cl { font-size: 20px; font-weight: 650; letter-spacing: 0.02em; }
+.tb.close.focus::after { border-radius: 28px; inset: -6px; }
 .tb .ico { width: 31px; height: 31px; }
 .tb.focus::after { inset: -8px; border-radius: 50%; }
 .avatar .pic { width: 50px; height: 50px; border-radius: 50%; overflow: hidden; background: linear-gradient(145deg, #6a7a93, #2b3445); display: flex; align-items: center; justify-content: center;
