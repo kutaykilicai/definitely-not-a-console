@@ -634,6 +634,7 @@
       { label: t('stats'), icon: ICONS.chart || ICONS.clock, stay: true, run: () => statsOverlay() },
       { label: t('updates'), icon: ICONS.update || ICONS.check, value: updCount() ? t('updCount', { n: updCount() }) : '', stay: true, run: () => updatesOverlay() },
       { label: t('bootIntro'), icon: ICONS.info, value: st.bootIntro === 'off' ? t('bootOff') : t('bootOnce'), stay: true, run: () => set('bootIntro', data.settings.bootIntro === 'off' ? 'once' : 'off') },
+      { label: t('bootQuality'), icon: ICONS.info, value: st.bootQuality === 'ssaa' ? t('bootQSsaa') : t('bootQNative'), stay: true, run: () => set('bootQuality', data.settings.bootQuality === 'ssaa' ? 'native' : 'ssaa') },
       { label: t('introScreen'), icon: ICONS.info, value: introLabel(st.intro), stay: true, run: () => set('intro', intros[(intros.indexOf(data.settings.intro) + 1) % 3]) },
       { label: t('autostart'), icon: ICONS.power, value: st.autostart ? t('on') : t('off'), stay: true, run: () => set('autostart', !data.settings.autostart) },
       { label: t('padOpen'), icon: ICONS.pad, value: st.padOpen !== false ? t('on') : t('off'), stay: true, run: () => set('padOpen', data.settings.padOpen === false) },
@@ -1015,7 +1016,7 @@
     if (data.boot) data.boot.shown = { ...(data.boot.shown || {}), [kind]: true };
     if (api.bootShown) api.bootShown(kind);
     const files = (data.boot && data.boot.files && data.boot.files[kind]) || {};
-    const p = bootP.play(kind, files, { volume: SOUND.volume, muted: !SOUND.enabled, text: t('bootWarn'), ...opts });
+    const p = bootP.play(kind, files, { volume: SOUND.volume, muted: !SOUND.enabled, text: t('bootWarn'), quality: data.settings.bootQuality === 'ssaa' ? 'ssaa' : 'native', ...opts });
     quietCheck();   // the intro silences the theme music at once, not on the next 150 ms tick
     return p;
   }
@@ -1329,7 +1330,7 @@
       const f = data.boot && data.boot.files && data.boot.files[consoleId];
       // A user's PS5 video already ends on the console's own "press the button" screen, so the
       // menu's press screen is not shown a second time after it.
-      bootVideo = consoleId === 'ps5' && !!(f && f.video);
+      bootVideo = consoleId === 'ps5' && !!(f && (f.video || (f.renderAudio && f.mark)));
       playBoot(consoleId);
     }
     const intro = REOPEN || bootVideo ? 'none' : (forced.intro || data.settings.intro);
@@ -1346,7 +1347,7 @@
       try { await api.capture(); } finally { api.captureDone(); }
     }
     window.__ps5 = { dispatch, get nav() { return nav; }, get items() { return items; }, get overlays() { return overlays.length; },
-      get console() { return consoleId; }, get boot() { return bootP.on ? bootP.active.kind : null; }, skipBoot: () => bootP.skip(), get switching() { return switching; }, get guardInfo() { return { switching, launching, busyMs: Math.round(guard.busyUntil - performance.now()), consoleId, running: !!running, bootWanted: { ps5: bootWanted('ps5'), x360: bootWanted('x360'), switch: bootWanted('switch') }, bootActive: !!bootP.active, shown: data && data.boot && data.boot.shown }; }, get x360() { return xdash && xdash.current(); }, get xdash() { return xdash; }, get nsw() { return ndash && ndash.current(); }, get ndash() { return ndash; }, get music() { return MUSIC.state(); }, get musicEvents() { return MUSIC.events; }, themeFocus, openList: (w) => (w === 'library' ? libraryOverlay() : w === 'manage' ? manageOverlay() : w === 'store' ? storeOverlay() : settingsOverlay()),
+      get console() { return consoleId; }, get boot() { return bootP.on ? bootP.active.kind : null; }, skipBoot: () => bootP.skip(), get bootMedia() { const m = bootP.active && bootP.active.media; const c = document.querySelector('#boot canvas.live'); return m ? { t: m.currentTime, paused: m.paused, muted: m.muted, vol: m.volume, tag: m.tagName || 'AUDIO', canvas: c ? { w: c.width, h: c.height } : null } : null; }, get switching() { return switching; }, get guardInfo() { return { switching, launching, busyMs: Math.round(guard.busyUntil - performance.now()), consoleId, running: !!running, bootWanted: { ps5: bootWanted('ps5'), x360: bootWanted('x360'), switch: bootWanted('switch') }, bootActive: !!bootP.active, shown: data && data.boot && data.boot.shown }; }, get x360() { return xdash && xdash.current(); }, get xdash() { return xdash; }, get nsw() { return ndash && ndash.current(); }, get ndash() { return ndash; }, get music() { return MUSIC.state(); }, get musicEvents() { return MUSIC.events; }, themeFocus, openList: (w) => (w === 'library' ? libraryOverlay() : w === 'manage' ? manageOverlay() : w === 'store' ? storeOverlay() : settingsOverlay()),
       launchScreen: (mode, id) => launchScreen(mode, data.games.find((g) => g.id === id)) };
   }
   main().catch((e) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:20px;top:20px;color:#f88;z-index:99;font:16px monospace;white-space:pre-wrap">${esc(e.stack || e)}</pre>`); });

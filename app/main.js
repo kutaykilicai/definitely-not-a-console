@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = {
   language: 'tr',
   intro: 'press',            // press | fade | none
   bootIntro: 'once',         // once (console boot intro once per app start, per console) | off
+  bootQuality: 'native',     // PS5 intro drawn live: native (canvas size) | ssaa (rendered at 3840x2160, scaled down)
   sounds: true,
   music: true,               // only plays if assets/user/sounds/ambient.* exists
   volume: 0.6,
@@ -186,7 +187,10 @@ function listIntroFiles() {
   const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
   const one = (k) => {
     const tr = trim[k] || trim[`${k}-boot`] || {};
-    return { video: find(`${k}-boot`, ['mp4', 'webm']), audio: find(`${k}-boot`, ['wav', 'mp3', 'ogg']), logo: pngData(path.join(INTRO_DIR, `${k}-logo.png`)), start: num(tr.start), end: num(tr.end) };
+    // ps5-boot-audio.* + ps5-boot-mark.json (the user's own files) switch the PS5 intro to the live render.
+    const markFile = path.join(INTRO_DIR, `${k}-boot-mark.json`); let mark = null;
+    if (k === 'ps5') { try { const m = JSON.parse(fs.readFileSync(markFile, 'utf8')); if (m && Array.isArray(m.glyph) && Number.isFinite(m.cx)) mark = m; } catch { /* none */ } }
+    return { video: find(`${k}-boot`, ['mp4', 'webm']), renderAudio: k === 'ps5' ? find(`${k}-boot-audio`, ['m4a', 'aac', 'flac', 'wav', 'mp3', 'ogg']) : null, mark, audio: find(`${k}-boot`, ['wav', 'mp3', 'ogg']), logo: pngData(path.join(INTRO_DIR, `${k}-logo.png`)), start: num(tr.start), end: num(tr.end) };
   };
   return { dir: INTRO_DIR, ps5: one('ps5'), x360: one('x360'), switch: one('switch') };
 }
@@ -1216,6 +1220,7 @@ app.on('second-instance', (_e, argv) => {
 });
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (process.env.PS5MENU_SOFTGL) { app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); app.commandLine.appendSwitch('ignore-gpu-blocklist'); }   // tests on a machine without a GPU
 if (flag('screenshot') || process.env.PS5MENU_SHOT_DPR) app.commandLine.appendSwitch('force-device-scale-factor', process.env.PS5MENU_SHOT_DPR || '1'); // tests: render at 125 % / 150 %
 
 app.whenReady().then(() => {

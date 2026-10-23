@@ -10,9 +10,11 @@ Object.assign(s, { bootIntro: 'once', intro: 'none', sounds: true }); delete s.x
 fs.writeFileSync(set, JSON.stringify(s, null, 2));
 fs.writeFileSync(path.join(dst, 'data', 'state.json'), JSON.stringify({ console: 'ps5' }));
 const intro = path.join(dst, 'intro'); fs.mkdirSync(intro, { recursive: true });
+// render: videos + the sound and mark of the live PS5 render; render-noaudio: the same without the sound (falls back to the video).
 // video: the user's videos + logos; logo: only the logos (drawn intros with the user's marks).
 const from = process.env.BOOT_FILES || '/workspace/ps5-menu-intro-user';
-const files = { video: ['ps5-boot.mp4', 'x360-boot.mp4', 'switch-boot.mp4', 'ps5-logo.png', 'x360-logo.png', 'switch-logo.png'], logo: ['ps5-logo.png', 'x360-logo.png', 'switch-logo.png'] }[mode] || [];
+const VID = ['ps5-boot.mp4', 'x360-boot.mp4', 'switch-boot.mp4', 'ps5-logo.png', 'x360-logo.png', 'switch-logo.png'];
+const files = { render: [...VID, 'ps5-boot-audio.m4a', 'ps5-boot-mark.json'], 'render-noaudio': [...VID, 'ps5-boot-mark.json'], video: ['ps5-boot.mp4', 'x360-boot.mp4', 'switch-boot.mp4', 'ps5-logo.png', 'x360-logo.png', 'switch-logo.png'], logo: ['ps5-logo.png', 'x360-logo.png', 'switch-logo.png'] }[mode] || [];
 for (const f of files) if (fs.existsSync(path.join(from, f))) fs.copyFileSync(path.join(from, f), path.join(intro, f));
-if (mode === 'video') fs.copyFileSync(path.join(__dirname, '..', 'install', 'intro.json'), path.join(intro, 'intro.json'));
+if (mode === 'video' || mode.startsWith('render')) fs.copyFileSync(path.join(__dirname, '..', 'install', 'intro.json'), path.join(intro, 'intro.json'));
 console.log(dst);

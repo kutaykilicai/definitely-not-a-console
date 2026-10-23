@@ -343,8 +343,13 @@
     get on() { return !!this.active; }
     // files: { video, audio, logo }. fadeIn: ms from transparent to covering (0 at app start).
     // onCovered runs once the screen is fully covered (switch the menu underneath there).
-    play(kind, files = {}, { fadeIn = 0, onCovered, volume = 0.6, muted = false, fadeOut: fo, text = '' } = {}) {
-      const fadeOut = fo || (files.video ? 520 : FADE[kind]);
+    play(kind, files = {}, { fadeIn = 0, onCovered, volume = 0.6, muted = false, fadeOut: fo, text = '', quality: q0 = 'native' } = {}) {
+      let quality = q0;
+      // The live-rendered PS5 intro (original code, drawn by WebGL; needs the user's sound file and mark).
+      const PI = root.PS5Intro; let liveOk = false;
+      try { liveOk = kind === 'ps5' && !!(files.renderAudio && files.mark && PI && PI.supported()); } catch { liveOk = false; }
+      const live = liveOk;
+      const fadeOut = fo || (files.video || live ? 520 : FADE[kind]);
       if (this.active) this.active.finish(true);
       const el = this.el; el.innerHTML = ''; el.className = 'on'; el.style.transition = 'none'; el.style.opacity = fadeIn ? '0' : '1';
       let resolve; const done = new Promise((r) => { resolve = r; });
@@ -356,13 +361,13 @@
         if (!revealed) reveal();
         if (st.stopAudio) st.stopAudio(quick ? 0.15 : video ? fadeOut / 1000 : 0.6);
         el.style.transition = `opacity ${quick ? 300 : fadeOut}ms cubic-bezier(0.33, 0, 0.2, 1)`; el.style.opacity = '0';
-        setTimeout(() => { if (st.media) { try { st.media.pause(); } catch { /* */ } } if (this.active === st) { this.active = null; el.className = ''; el.innerHTML = ''; } resolve(); }, (quick ? 300 : fadeOut) + 20);
+        setTimeout(() => { if (st.media) { try { st.media.pause(); } catch { /* */ } } if (st.cleanup) { try { st.cleanup(); } catch { /* */ } } if (this.active === st) { this.active = null; el.className = ''; el.innerHTML = ''; } resolve(); }, (quick ? 300 : fadeOut) + 20);
       };
       st.finish = finish;
       const covered = () => { if (onCovered) { try { onCovered(); } catch (e) { console.warn(e); } } };
       let revealed = false;
       const reveal = () => { if (revealed) return; revealed = true; if (fadeIn) { requestAnimationFrame(() => { el.style.transition = `opacity ${fadeIn}ms linear`; el.style.opacity = '1'; }); setTimeout(covered, fadeIn + 20); } else covered(); };
-      if (!files.video) reveal();
+      if (!files.video && !live) reveal();
       const fromStart = () => {
         reveal();
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H; el.appendChild(cv); const ctx = cv.getContext('2d');
@@ -393,7 +398,67 @@
           draw();
         });
       };
-      if (files.video) {
+      // The PS5 intro drawn live: WebGL at the size of the screen (times the display scale), the
+      // user's sound as the clock. Quality 'ssaa' draws at up to 3840x2160 and scales down, and goes
+      // back to the screen size by itself when frames are late. Any failure falls back to the video
+      // (if there is one) or the drawn intro.
+      const startLive = () => {
+        let r = null, a = null, fell = false, started = false, lastCt = -1, lastPerf = 0, late = 0, nF = 0, lastNow = 0, ss = 1;
+        const cv = document.createElement('canvas'); cv.className = 'live';
+        const start0 = files.start || 0; let start = start0, end = files.end && files.end > start0 ? files.end : 0;
+        const fallback = (why) => {
+          if (fell || st.finished) return; fell = true; cancelAnimationFrame(st.raf); clearTimeout(st.wait);
+          if (a) { try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* */ } }
+          try { if (r) r.destroy(); } catch { /* */ }
+          cv.remove(); st.media = null; st.stopAudio = null; st.cleanup = null; console.warn('boot live:', why);
+          if (files.video) playVideo(); else fromStart();
+        };
+        const fit = () => {
+          const bw = el.clientWidth || window.innerWidth, bh = el.clientHeight || window.innerHeight, dpr = window.devicePixelRatio || 1;
+          let w = bw, h = bw * 9 / 16; if (h > bh) { h = bh; w = bh * 16 / 9; }
+          w = Math.min(Math.round(w * dpr), 7680); h = Math.round(w * 9 / 16);
+          return [w, h];
+        };
+        const size = () => { const [w, h] = fit(); ss = quality === 'ssaa' && w < 3840 ? 3840 / w : 1; r.resize(w, h, ss); };
+        try { a = new Audio(); a.preload = 'auto'; a.muted = muted; a.volume = clamp(volume); st.media = a; } catch (e) { fallback('audio ' + (e && e.message)); return; }
+        a.addEventListener('error', () => fallback('audio error'));
+        a.addEventListener('ended', () => finish(false, true));
+        st.stopAudio = (s) => { const v0 = a.volume; const t0 = performance.now(); const step = () => { const u = (performance.now() - t0) / (s * 1000); if (u >= 1 || st.cleaned) return; a.volume = v0 * (1 - u); requestAnimationFrame(step); }; step(); };
+        st.cleanup = () => { st.cleaned = true; try { if (r) r.destroy(); } catch { /* */ } };
+        const loop = (now) => {
+          if (st.cleaned || fell) return;
+          const ct = a.currentTime;
+          if (ct !== lastCt) { lastCt = ct; lastPerf = now; }
+          const t = Math.min(lastCt + Math.min((now - lastPerf) / 1000, 0.05), PI.DURATION);
+          let ok = false; try { ok = r.renderAt(t); } catch (e) { fallback('render ' + (e && e.message)); return; }
+          if (!ok) { fallback('context lost'); return; }
+          if (!st.finished) {
+            // frames later than ~19 ms while supersampling: go back to the screen size for good
+            if (ss > 1 && lastNow) { nF++; if (now - lastNow > 19.5) late++; if (nF >= 40) { if (late > 14) { ss = 1; quality = 'native'; try { size(); } catch { /* */ } } nF = 0; late = 0; } }
+            lastNow = now;
+            if ((end && t >= end) || t >= PI.DURATION) { finish(false, true); }
+          }
+          st.raf2 = requestAnimationFrame(loop);
+        };
+        const begin = () => {
+          if (started || fell || st.finished) return; started = true; clearTimeout(st.wait);
+          try {
+            if (isFinite(a.duration) && start >= a.duration - 0.5) { start = 0; end = 0; }
+            el.appendChild(cv);
+            r = PI.create(cv, { mark: files.mark, onLost: () => fallback('context lost') }); size(); r.renderAt(start);
+          } catch (e) { fallback('init ' + (e && e.message)); return; }
+          reveal();
+          setTimeout(() => {
+            if (st.finished || fell) return;
+            a.play().then(() => { st.raf2 = requestAnimationFrame(loop); }).catch(() => { a.muted = true; a.play().then(() => { st.raf2 = requestAnimationFrame(loop); }).catch(() => fallback('play')); });
+          }, fadeIn ? fadeIn + 20 : 0);
+        };
+        const ready = () => { if (start && Math.abs(a.currentTime - start) > 0.05) { a.addEventListener('seeked', begin, { once: true }); a.currentTime = start; } else begin(); };
+        a.addEventListener('loadeddata', () => { (document.fonts && document.fonts.load ? document.fonts.load('400 20px MenuSans').catch(() => {}) : Promise.resolve()).then(ready); }, { once: true });
+        st.wait = setTimeout(() => fallback('audio timeout'), 3500);
+        a.src = files.renderAudio;
+      };
+      const playVideo = () => {
         // The user's own video, full screen with its sound. files.start/end trim it (intro.json).
         // At `end` (or the real end) the layer fades into the menu while the video keeps running
         // under the fade, so there is no frozen or black frame between the two.
@@ -427,7 +492,8 @@
         st.stopAudio = (s) => { const v0 = v.volume; const t0 = performance.now(); const step = () => { const u = (performance.now() - t0) / (s * 1000); if (u >= 1 || st.media !== v) return; v.volume = v0 * (1 - u); requestAnimationFrame(step); }; step(); };
         // Show the first frame only once it is decoded; for a switch the menu fades into it.
         begin = () => { reveal(); if (fadeIn) setTimeout(go, fadeIn + 20); else go(); };
-            } else fromStart();
+      };
+      if (live) startLive(); else if (files.video) playVideo(); else fromStart();
       return done;
     }
     skip() { if (this.active) this.active.finish(true); }
