@@ -16,7 +16,7 @@ module.exports = ({ win, runner, FILES, readJson }) => {
   const st = () => js(`(() => { const p = window.__ps5; const n = p.nsw; const d = p.ndash; return { c: p.console, sw: p.switching, n: window.__ps5switches || 0, ov: p.overlays, row: n && n.row, i: n && n.index, kind: n && n.kind, id: n && n.game ? n.game.id : null, scroll: d && d.nav ? d.nav.scroll : null }; })()`);
   const vis = () => js(`(() => { const v = (s) => { const c = getComputedStyle(document.querySelector(s)); return c.display !== 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0.01; }; return { p: v('#ps5view'), x: v('#x360'), s: v('#nsw') }; })()`);
   const press = (k) => js(`window.__ps5.dispatch(${JSON.stringify(k)})`);
-  const settle = () => waitFor(async () => !(await st()).sw, 4000, 30);
+  const settle = () => waitFor(async () => !(await st()).sw && (await js('window.__ps5.guardInfo.busyMs')) <= 0, 4000, 30);   // the switch guard can outlast 'switching' by a few ms
   const rowsText = () => js('[...document.querySelectorAll(".full .panel .it")].map((e) => e.textContent.trim())');
   const focusRow = async (re) => { const rows = await rowsText(); const want = rows.findIndex((r) => re.test(r)); const cur = await js('[...document.querySelectorAll(".full .panel .it")].findIndex((e) => e.classList.contains("focus"))'); for (let i = cur; i < want; i++) { await press('down'); await sleep(50); } for (let i = cur; i > want; i--) { await press('up'); await sleep(50); } return want; };
 
@@ -64,7 +64,7 @@ module.exports = ({ win, runner, FILES, readJson }) => {
       check('the focused button shows its label', lbl.trim().length > 0, lbl);
       for (let k = 0; k < 12; k++) { await press('right'); await sleep(40); }
       s = await st();
-      check('last button is power', s.kind === 'power' && s.i === 8, JSON.stringify(s));
+      check('last button is power (after Store and Close, 1.5.2)', s.kind === 'power' && s.i === 10, JSON.stringify(s));
       await press('down'); await sleep(120); s = await st();
       check('down at the buttons: bump', s.row === 'icons', JSON.stringify(s));
       await press('up'); await sleep(120); await press('up'); await sleep(150); s = await st();
@@ -136,7 +136,7 @@ module.exports = ({ win, runner, FILES, readJson }) => {
         // Settings: Switch theme white -> black
         await press('up'); await sleep(100); await press('down'); await sleep(100);
         for (let k = 0; k < 12; k++) { await press('right'); await sleep(30); }
-        await press('left'); await sleep(100); s = await st();
+        await press('left'); await sleep(100); await press('left'); await sleep(100); s = await st();   // power, Close (1.5.2), then settings
         check('the settings button', s.kind === 'settings', JSON.stringify(s));
         await press('select'); await waitFor(async () => (await st()).ov > 0, 2000);
         const want = await focusRow(/Switch teması/i); await press('select'); await sleep(500);

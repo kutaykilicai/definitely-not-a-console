@@ -48,7 +48,7 @@ module.exports = ({ app, win, runner, FILES, readJson }) => {
       check('unknown game id is rejected', missing === false);
       // Game manager through the same IPC the edit screen uses (the file pickers are native dialogs).
       const ids0 = await js('window.__ps5.items.map((x) => x.kind).join(",")');
-      check('row has the Add Game tile before the library', /add,library$/.test(ids0), ids0);
+      check('row has the Add Game tile before the library, then the store (1.5.2)', /add,library,store$/.test(ids0), ids0);
       const saved = await js('window.ps5.saveGame({ title: "Eklenen Oyun", exe: "/bin/true", args: "" })');
       check('saveGame adds an entry', saved.ok && saved.init.allGames.some((g) => g.id === 'eklenen-oyun'), saved.error || '');
       const moved = await js('window.ps5.moveGame("eklenen-oyun", -1)');

@@ -474,7 +474,7 @@ module.exports = ({ app, win, runner, FILES, readJson }) => {
         await js('window.__ps5.openList("store")'); await sleep(400);
         const store = await js('[...document.querySelectorAll("#store .st-hero h2, #store .st-tile .nm")].map((e) => e.textContent)');
         info.feed = store;
-        check('Store: decompilations only, the installed one marked', store.length === 2 && /Örnek/.test(store[0]) && /kurulu/i.test(await js('(document.querySelector("#store .ok")||{}).textContent||""')), store.join(' | '));
+        check('Store: decompilations only, the installed one marked', store.length === 2 && /Örnek/.test(store[0]) && /kurulu/i.test(await js('[...document.querySelectorAll("#store .ok, #store .st-hero p")].map((e) => e.textContent).join(" ")')), store.join(' | '));
         await shot('ps5_new_ports');
         await press('back'); await sleep(250);
         // a game running: the background check does nothing (no network)
