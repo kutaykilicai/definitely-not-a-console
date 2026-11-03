@@ -27,6 +27,9 @@ int main(void) {
   pw_event(&p, 0, 0, 1001500, 1, 0, 0, &why); assert(pw_event(&p, 1, 1, 1017000, 1, 0, 0, &why) == PW_NONE && why == PW_WHY_RESUME_DUP);
   // long after the wake-up the normal rules apply again
   pw_event(&p, 0, 0, 1100000, 0, 0, 0, &why); assert(pw_event(&p, 1, 1, 1120000, 0, 0, 0, &why) == PW_OPEN);
+  // a mouse or headset arriving with no controller present opens nothing
+  pw_event(&p, 0, 0, 1200000, 0, 0, 0, &why); assert(pw_event(&p, 1, 0, 1300000, 0, 0, 0, &why) == PW_NONE && why == PW_WHY_NO_PAD);
+  assert(pw_event(&p, 1, 1, 1400000, 0, 0, 0, &why) == PW_OPEN);
   // Xbox button: one press, one action; menu closed -> open, running -> front (also over a game)
   pw_t g; pw_init(&g, 0);
   assert(pw_guide(&g, 10000, 0, 1, &why) == PW_OPEN && why == PW_WHY_OK);

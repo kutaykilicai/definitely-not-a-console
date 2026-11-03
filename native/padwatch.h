@@ -4,8 +4,8 @@
 #define DNAC_PADWATCH_H
 
 enum { PW_NONE = 0, PW_OPEN = 1, PW_FRONT = 2, PW_DESKTOP = 3 };
-enum { PW_WHY_OK, PW_WHY_STARTUP, PW_WHY_NOT_FIRST, PW_WHY_BUSY, PW_WHY_QUIT, PW_WHY_COOLDOWN, PW_WHY_RESUME_DUP, PW_WHY_REMOVAL, PW_WHY_GUIDE_OFF, PW_WHY_GUIDE_REPEAT, PW_WHY_GUIDE_AFTER_ARRIVAL, PW_WHY_SHARE_OFF, PW_WHY_SHARE_REPEAT };
-static const char *const pw_why_name[] __attribute__((unused)) = { "ok", "startup", "not-first-pad", "game-or-fullscreen", "menu-closed-recently", "cooldown", "resume-duplicate", "removal", "guide-off", "guide-repeat", "guide-after-arrival", "share-off", "share-repeat" };
+enum { PW_WHY_OK, PW_WHY_STARTUP, PW_WHY_NOT_FIRST, PW_WHY_BUSY, PW_WHY_QUIT, PW_WHY_COOLDOWN, PW_WHY_RESUME_DUP, PW_WHY_REMOVAL, PW_WHY_GUIDE_OFF, PW_WHY_GUIDE_REPEAT, PW_WHY_GUIDE_AFTER_ARRIVAL, PW_WHY_SHARE_OFF, PW_WHY_SHARE_REPEAT, PW_WHY_NO_PAD };
+static const char *const pw_why_name[] __attribute__((unused)) = { "ok", "startup", "not-first-pad", "game-or-fullscreen", "menu-closed-recently", "cooldown", "resume-duplicate", "removal", "guide-off", "guide-repeat", "guide-after-arrival", "share-off", "share-repeat", "no-pad" };
 
 typedef struct {
   unsigned long long started;   // when the watcher started (ms)
@@ -36,6 +36,7 @@ static int pw_event(pw_t *p, int arrival, int pads_now, unsigned long long now, 
   int w = PW_WHY_OK, act = PW_NONE;
   if (!arrival) w = PW_WHY_REMOVAL;
   else if (now - p->started < p->startup_ms) w = PW_WHY_STARTUP;          // pads already there at login
+  else if (p->pads <= 0) w = PW_WHY_NO_PAD;                               // a mouse, headset or disk, not a controller
   else if (before > 0) w = PW_WHY_NOT_FIRST;                              // a second controller
   else if (busy) w = PW_WHY_BUSY;
   else if (closed_at && now >= closed_at && now - closed_at < p->quiet_ms) w = PW_WHY_QUIT;
