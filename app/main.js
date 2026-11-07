@@ -80,6 +80,8 @@ const DEFAULT_SETTINGS = {
   switchTheme: 'white',      // Switch HOME Menu: white | black (like the console's Basic White / Basic Black)
   themeVolume: 0.5,
   theme: true,
+  preferredDisplay: 'TV',     // menu (and displayGames) open on the display whose name or WxH matches; '' or 'primary': main monitor
+  displayGames: ['totk', 'zelda'],   // games (id, title or exe containing one of these) moved to the preferred display
   ffmpegPath: '',            // empty: <data>\tools\ffmpeg.exe or ffmpeg on PATH
   padOpen: true,             // dnac-padwatch.exe opens the menu when a controller connects (HKCU Run)
   padBattery: true,          // wireless controller battery in the corner
@@ -319,13 +321,46 @@ const updater = new Updater({
 });
 let win = null;
 
+// Preferred display (settings.preferredDisplay): a connected, non-primary display whose name (e.g. "LG TV")
+// contains the text, or whose resolution is "WxH". Missing (TV off or unplugged): the primary display.
+function targetDisplay() {
+  const primary = screen.getPrimaryDisplay();
+  const pref = String(settings.preferredDisplay == null ? 'TV' : settings.preferredDisplay).trim();
+  if (!pref || /^primary$/i.test(pref)) return primary;
+  const all = screen.getAllDisplays().filter((d) => d.id !== primary.id);
+  const res = /^\d+x\d+$/i.test(pref) ? pref.toLowerCase() : null;
+  const d = all.find((x) => (res ? `${x.size.width}x${x.size.height}` === res || `${Math.round(x.bounds.width * x.scaleFactor)}x${Math.round(x.bounds.height * x.scaleFactor)}` === res
+    : new RegExp(`\\b${pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(x.label || '')));
+  return d || primary;
+}
+function isDisplayGame(g) {
+  const keys = Array.isArray(settings.displayGames) ? settings.displayGames : ['totk', 'zelda'];
+  const hay = `${g.id || ''} ${g.title || ''} ${g.exe || ''}`.toLowerCase();
+  return keys.some((k) => k && hay.includes(String(k).toLowerCase()));
+}
+// Moves a game window onto the preferred display (fullscreen: over the whole display) when that is not the
+// one it opened on. The game's swapchain follows WM_SIZE / WM_DPICHANGED.
+async function moveGameToDisplay(s, w) {
+  try {
+    if (!isWin || !helper.available || !isDisplayGame(s.game)) return;
+    const d = targetDisplay(); if (d.id === screen.getPrimaryDisplay().id) return;
+    const r = screen.dipToScreenRect(null, d.bounds);
+    const rect = { x: r.x, y: r.y, w: r.width, h: r.height };
+    if (!s.fullscreen) { rect.w = Math.min(w.w || r.width, r.width); rect.h = Math.min(w.h || r.height, r.height); rect.x = r.x + Math.round((r.width - rect.w) / 2); rect.y = r.y + Math.round((r.height - rect.h) / 2); }
+    await helper.place(w.hwnd, rect);
+    log('game moved to display', d.label || d.id, JSON.stringify(rect));
+  } catch (e) { log('move to display', e.message); }
+}
+
 // The menu window exists only while the menu is on screen. During a game it is destroyed (nothing
 // left for Lossless Scaling or the compositor to pick up) and made again when the game ends or on
 // Ctrl+Alt+Home. reopen: null (app start) | 'exit' | 'returning' | 'home'.
 function createWindow(reopen = null) {
   const windowed = flag('windowed') || flag('screenshot') || settings.fullscreen === false;
   const size = (flagVal('size') || '1920x1080').split('x').map(Number);
+  const td = targetDisplay().bounds;
   win = new BrowserWindow({
+    x: td.x + Math.max(0, Math.round((td.width - Math.min(size[0], td.width)) / 2)), y: td.y + Math.max(0, Math.round((td.height - Math.min(size[1], td.height)) / 2)),
     width: size[0], height: size[1], show: false, frame: false, fullscreen: !windowed,
     backgroundColor: '#000000', autoHideMenuBar: true, title: APP_NAME,
     useContentSize: true, enableLargerThanScreen: true,
@@ -695,6 +730,7 @@ async function handoff(s) {
   if (s.load) { await s.load.done; if (stop()) return; }
   const w = r.win;
   s.hwnd = w.hwnd; s.fullscreen = r.fullscreen;
+  await moveGameToDisplay(s, w);
   if (state.windowModes[s.game.id] !== (r.fullscreen ? 'fullscreen' : 'window')) { state.windowModes[s.game.id] = r.fullscreen ? 'fullscreen' : 'window'; writeJson(FILES.state, state); }
   // The menu fades to black (a cover over everything), the menu window goes, the game comes to the
   // front behind the cover and paints; with Lossless Scaling the cover stays until LS's output is
