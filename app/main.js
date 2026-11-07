@@ -323,15 +323,15 @@ let win = null;
 
 // Preferred display (settings.preferredDisplay): a connected, non-primary display whose name (e.g. "LG TV")
 // contains the text, or whose resolution is "WxH". Missing (TV off or unplugged): the primary display.
-function targetDisplay() {
-  const primary = screen.getPrimaryDisplay();
-  const pref = String(settings.preferredDisplay == null ? 'TV' : settings.preferredDisplay).trim();
-  if (!pref || /^primary$/i.test(pref)) return primary;
-  const all = screen.getAllDisplays().filter((d) => d.id !== primary.id);
-  const res = /^\d+x\d+$/i.test(pref) ? pref.toLowerCase() : null;
-  const d = all.find((x) => (res ? `${x.size.width}x${x.size.height}` === res || `${Math.round(x.bounds.width * x.scaleFactor)}x${Math.round(x.bounds.height * x.scaleFactor)}` === res
-    : new RegExp(`\\b${pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(x.label || '')));
-  return d || primary;
+const focuslib = require('./lib/focus');
+function targetDisplay() { return focuslib.pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay().id, settings.preferredDisplay); }
+// Menu to the foreground, checked (the controller only drives the foreground window).
+async function menuForeground(why) {
+  const w = win; if (!w || w.isDestroyed() || !(isWin || FAKE) || !helper.available || flag('screenshot')) return null;
+  try { w.focus(); } catch { /* */ }
+  const r = await focuslib.takeForeground({ alive: (h) => helper.alive(h), foreground: (h) => helper.foreground(h), hwnd: hwndOf(w) });
+  flog('menu-focus', why, r);
+  return r;
 }
 function isDisplayGame(g) {
   const keys = Array.isArray(settings.displayGames) ? settings.displayGames : ['totk', 'zelda'];
@@ -385,7 +385,7 @@ function createWindow(reopen = null) {
     if (reopen) me.setOpacity(0);
     if (!flag('offscreen')) me.show();
     pinTop(true); me.focus(); me.moveTop();
-    if ((isWin || FAKE) && helper.available && !flag('screenshot')) helper.foreground(hwndOf(me)).catch(() => {});
+    if ((isWin || FAKE) && helper.available && !flag('screenshot')) menuForeground(reopen || 'open').catch(() => {});
     armVolumeKeys(me);
     if (reopen) fadeWindow(0, 1, 320);
   });
@@ -478,7 +478,7 @@ function showLauncher() {
 function focusMenu() {
   if (!win || win.isDestroyed()) return;
   showLauncher();
-  if ((isWin || FAKE) && helper.available) helper.foreground(hwndOf(win)).catch(() => {});
+  if ((isWin || FAKE) && helper.available) menuForeground('front').catch(() => {});
 }
 const BROWSER_EXES = ['chrome.exe', 'msedge.exe', 'firefox.exe', 'brave.exe', 'opera.exe', 'vivaldi.exe'];
 async function openExternalFront(url) {
@@ -874,7 +874,7 @@ async function stopLossless(s) {
 
 async function goHome(s) {
   if (session !== s || s.busy) return;
-  s.busy = true;
+  s.busy = true; s.busyAt = Date.now();
   phase = 'pausing';
   disarmHome();
   try {
@@ -904,9 +904,11 @@ async function goHome(s) {
 }
 
 async function resumeGame() {
-  const s = session; if (!s || s.busy) return;
+  const s = session;
+  if (s && focuslib.busyStale(s, Date.now())) { flog('resume', s.game.id, { staleBusy: Date.now() - s.busyAt }); s.busy = false; }
+  if (!s || s.busy) { flog('resume', s && s.game.id, { skipped: s ? 'busy' : 'no session' }); return; }
   if (!s.hwnd) { phase = 'launching'; send('game-returning', { id: s.game.id }); pinTop(true); handoff(s); return; }
-  s.busy = true;
+  s.busy = true; s.busyAt = Date.now();
   let covered = false;
   try {
     phase = 'resuming';
@@ -919,7 +921,10 @@ async function resumeGame() {
     for (let i = 0; i < 30; i++) { a = await helper.alive(s.hwnd); if (!a || !a.alive || !a.minimized) break; await sleep(50); }
     const fix = homeflow.placeBack(s.rect, a && a.win);
     if (fix) { await helper.place(s.hwnd, fix); log('window put back', fix); }
-    await helper.foreground(s.hwnd);
+    // The menu lets go first (not on top, not in front), then the game takes the foreground, checked.
+    if (win && !win.isDestroyed()) { try { win.setAlwaysOnTop(false); win.blur(); } catch { /* */ } }
+    const fg = await focuslib.takeForeground({ alive: (h) => helper.alive(h), foreground: (h) => helper.foreground(h), hwnd: s.hwnd, tries: 15 });
+    flog('resume', s.game.id, { ...fg, fix: !!fix });
     phase = 'playing';
     if (!covered) await fadeWindow(1, 0, 200);
     if (phase === 'playing' && session === s) closeMenuForGame();
@@ -1012,7 +1017,8 @@ function homeShortcut() {
 // pausing is switched on for that game); otherwise the menu comes to the front and gets the focus
 // (the controller only drives the focused window).
 function guideShortcut() {
-  log('guide', phase);
+  log('guide', phase); flog('guide', { phase, game: session && session.game.id, busy: !!(session && session.busy), hwnd: !!(session && session.hwnd) });
+  if (session && focuslib.busyStale(session, Date.now())) session.busy = false;
   if (session && phase === 'playing' && seamless() && session.hwnd) { if (!session.busy) goHome(session); return; }
   homeShortcut();
   setTimeout(() => focusMenu(), 80);
