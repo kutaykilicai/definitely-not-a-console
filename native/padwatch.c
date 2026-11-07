@@ -144,6 +144,8 @@ typedef struct { WORD wButtons; BYTE lt, rt; SHORT lx, ly, rx, ry; } xpad_t;
 typedef struct { DWORD packet; xpad_t pad; } xstate_t;
 typedef DWORD (WINAPI *xget_t)(DWORD, xstate_t *);
 static xget_t g_xget; static pw_btn_t g_gb[4]; static unsigned long long g_xnext[4];
+#define GUIDE_HOLD_MS 600ULL
+static unsigned long long g_gdown[4];
 static void load_xinput(void) {
   static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll" };
   for (int i = 0; i < 2 && !g_xget; i++) { HMODULE m = LoadLibraryA(dlls[i]); if (m) g_xget = (xget_t)(void *)GetProcAddress(m, (LPCSTR)(ULONG_PTR)100); }
@@ -157,7 +159,14 @@ static void poll_guide(void) {
     if (!g_gb[i].known && t < g_xnext[i]) continue;      // empty slot: look again every 2 s
     xstate_t st; ZeroMemory(&st, sizeof st);
     int conn = g_xget(i, &st) == 0; if (!conn) g_xnext[i] = t + 2000;
-    if (!pw_edge(&g_gb[i], conn, conn && (st.pad.wButtons & 0x0400))) continue;
+    // Act when the Xbox button is let go after a short press. Holding it (to turn the controller
+    // off, or Windows' own long press) does nothing: the pad disconnects or the hold is too long.
+    int gdown = conn && (st.pad.wButtons & 0x0400), was = g_gb[i].known && g_gb[i].down;
+    if (pw_edge(&g_gb[i], conn, gdown)) g_gdown[i] = t;
+    if (!conn) { g_gdown[i] = 0; continue; }
+    if (!(was && !gdown && g_gdown[i])) continue;
+    unsigned long long held = t - g_gdown[i]; g_gdown[i] = 0;
+    if (held >= GUIDE_HOLD_MS) { logf_("guide pad=%lu held %llu ms -> none (long press)", (unsigned long)i, held); continue; }
     int menu, game; scan_procs(&menu, &game);
     int why; int act = pw_guide(&g_pw, t, menu, guide_enabled(), &why);
     logf_("guide pad=%lu menu=%d game=%d -> %s (%s)", (unsigned long)i, menu, game, act == PW_OPEN ? "open" : act == PW_FRONT ? "front" : "none", pw_why_name[why]);
