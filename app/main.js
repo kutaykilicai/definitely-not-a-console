@@ -824,6 +824,13 @@ async function watchPlaying(s) {
     if (++misses < 2) continue;
     // The game is closing: bring the menu back right away; the runner reports the exit.
     if (s.closing) return;
+    if (homeflow.skipMenuOnExit({ altF4At, now: Date.now() })) {
+      // Alt+F4 closed the game: leave the desktop up. The runner still reports the exit.
+      disarmHome();
+      stayOnDesktop();
+      if (snap && Array.isArray(snap.pids) && snap.pids.length === 0) runner.finishNow();
+      return;
+    }
     disarmHome();
     phase = 'returning';
     openMenu('returning');
@@ -839,16 +846,40 @@ async function watchPlaying(s) {
 // ---------- home during a game: pause, menu, continue ----------
 // phase 'paused': the menu is up over a running game that is minimized and (per game, default on)
 // suspended. 'overlay' is the same for a game that is still starting (no window yet).
-function armHome(s) {
-  if (!seamless() || !helper.watch || session !== s) return;
+function stayOnDesktop() {
+  if (!win || win.isDestroyed()) return;
+  pinTop(false);
+  try { if (win.isFullScreen()) win.setFullScreen(false); } catch { /* */ }
+  win.hide();
+}
+let altF4At = 0;
+function armGameWatch(s) {
+  if (!helper.watch || session !== s) return;
   const t = homeflow.triggers(settings, { guideByPadwatch: guideByPadwatch() });
-  if (!t.esc && !t.pad) { helper.unwatch(); return; }
+  // The hook stays up for Alt+F4 even when Esc / pad home are off.
   helper.watch(t).then((r) => { s.watchInfo = r; log('watch', r); });
+}
+function armHome(s) {
+  if (!seamless() || session !== s) return;
+  armGameWatch(s);
 }
 // dnac-padwatch handles the Xbox button whenever it runs (Ayarlar > Kumanda bağlanınca menüyü aç).
 const guideByPadwatch = () => !!padwatch && settings.padOpen !== false && (isWin || !!process.env.PS5MENU_FAKE_REG);
 function disarmHome() { if (helper.unwatch && (isWin || FAKE)) helper.unwatch(); }
-helper.onEvent = (e) => { if (e && e.event === 'home') onHomeTrigger(e.src); };
+helper.onEvent = (e) => {
+  if (e && e.event === 'altf4') onAltF4();
+  else if (e && e.event === 'home') onHomeTrigger(e.src);
+};
+
+async function onAltF4() {
+  const s = session;
+  if (!s || !runner.running || s.closing) return;
+  const snap = await helper.snap(s.pid, s.watchNames);
+  const ls = await helper.snap(0, [lossless.EXE]);
+  if (!homeflow.triggerAccepted(snap, s.hwnd, ls)) { log('altf4 ignored: the game is not in front'); return; }
+  altF4At = Date.now();
+  log('altf4 on game');
+}
 
 async function onHomeTrigger(src) {
   const s = session;
@@ -1052,6 +1083,8 @@ async function launchGame(g) {
 
 runner.on('started', (game) => {
   if (padwatch) padwatch.gameState(true);
+  altF4At = 0;
+  if (session && session.game === game) armGameWatch(session);
   if (!win) return;
   send('game-started', { id: game.id, seamless: seamless() });
   // No window helper (not Windows, or the helper is missing): the old way, hide the menu.
@@ -1070,10 +1103,13 @@ runner.on('exited', (game, info) => {
   state.focusId = game.id;
   writeJson(FILES.state, state);
   const quiet = session && session.game === game && session.quiet;
+  const skip = !quiet && homeflow.skipMenuOnExit({ altF4At, now: Date.now() });
+  altF4At = 0;
   phase = 'home'; session = null;
   disarmHome();
   if (quiet) return;  // closed from the menu to start another game or to quit: the menu is already up
-  openMenu('exit');   // once per game session; only games launched from the menu get here
+  if (skip) stayOnDesktop();
+  else openMenu('exit');   // once per game session; only games launched from the menu get here
   send('game-exited', { id: game.id, seconds: info.seconds, failed: info.failed });
 });
 

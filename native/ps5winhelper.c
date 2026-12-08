@@ -19,7 +19,9 @@
 //                                      {"event":"home","src":...}. pad: 0 off, 1 hold Guide or Back+Start,
 //                                      2 hold Back+Start only (dnac-padwatch takes the Guide button),
 //                                      3 hold Back+Start, and one press of Guide (src "guide")
-//   unwatch                            stop that (the hook is removed)
+//   unwatch                            stop that (the hook is removed). While watch is on, Alt+F4 is
+//                                      also reported as {"event":"altf4"} (never swallowed) so the menu
+//                                      can stay on the desktop when the game is closed that way.
 //   volwin <hwnd|0>                    while this window's process is in front, volume keys change the
 //                                      master volume here and are swallowed, so Windows does not dim
 //                                      the fullscreen menu behind its volume indicator. 0 clears it.
@@ -261,7 +263,7 @@ typedef struct { WORD wButtons; BYTE lt, rt; SHORT lx, ly, rx, ry; } xpad_t;
 typedef struct { DWORD packet; xpad_t pad; } xstate_t;
 typedef DWORD (WINAPI *xget_t)(DWORD, xstate_t *);
 static xget_t g_xget; static int g_xguide; static const char *g_xdll = "";
-static volatile LONG g_watch_on, g_esc_down;
+static volatile LONG g_watch_on, g_esc_down, g_altf4;
 static int g_esc_on = 1, g_pad_on = 1; static unsigned g_esc_ms = 1000, g_pad_ms = 1000;
 static hold_t g_hesc, g_hpad; static int g_gdown;
 static HHOOK g_hook; static DWORD g_wtid; static HANDLE g_wready;
@@ -371,9 +373,18 @@ static LRESULT CALLBACK vol_kb(int code, WPARAM wp, LPARAM lp) {
 static LRESULT CALLBACK kb_hook(int code, WPARAM wp, LPARAM lp) {
   if (code == HC_ACTION) {
     const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-    if (k->vkCode == VK_ESCAPE) InterlockedExchange(&g_esc_down, (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN) ? 1 : 0);
+    int down = (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN);
+    if (k->vkCode == VK_ESCAPE) InterlockedExchange(&g_esc_down, down ? 1 : 0);
+    // Alt+F4 is usually WM_SYSKEYDOWN with LLKHF_ALTDOWN. Never swallow.
+    if (down && k->vkCode == VK_F4 && (k->flags & LLKHF_ALTDOWN)) InterlockedExchange(&g_altf4, 1);
   }
   return CallNextHookEx(NULL, code, wp, lp);   // never swallow: the game gets every key as usual
+}
+
+static void fire_altf4(void) {
+  if (!g_watch_on) return;
+  if (!InterlockedExchange(&g_altf4, 0)) return;
+  put_line("{\"event\":\"altf4\"}");
 }
 
 static void fire(const char *src) {
@@ -392,11 +403,11 @@ static DWORD WINAPI watch_thread(LPVOID p) {
   while (GetMessageW(&m, NULL, 0, 0) > 0) {
     if (m.message == WM_TIMER) vol_apply();
     if (m.message == WM_ARM) {
-      if (g_esc_on && !g_hook) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, kb_hook, GetModuleHandleW(NULL), 0);
-      if (!g_esc_on && g_hook) { UnhookWindowsHookEx(g_hook); g_hook = NULL; }
+      if (!g_hook) g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, kb_hook, GetModuleHandleW(NULL), 0);
       unsigned long long now = GetTickCount64();
       g_pad_next[0] = g_pad_next[1] = g_pad_next[2] = g_pad_next[3] = 0;
       InterlockedExchange(&g_esc_down, (GetAsyncKeyState(VK_ESCAPE) & 0x8000) ? 1 : 0);
+      InterlockedExchange(&g_altf4, 0);
       hold_block_until_release(&g_hesc, g_esc_down);       // still held from the menu: release first
       hold_block_until_release(&g_hpad, pad_held(now));
       g_gdown = g_guide_now;                               // a Guide press still down from the menu does not count
@@ -410,6 +421,7 @@ static DWORD WINAPI watch_thread(LPVOID p) {
       if (g_esc_on && hold_step(&g_hesc, (int)g_esc_down, now, g_esc_ms)) fire("esc");
       if (g_pad_on && hold_step(&g_hpad, pad_held(now), now, g_pad_ms)) fire("pad");
       else if (g_pad_on == 3) { int press = g_guide_now && !g_gdown; g_gdown = g_guide_now; if (press) fire("guide"); }
+      fire_altf4();
     }
   }
   return 0;

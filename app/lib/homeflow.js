@@ -92,4 +92,11 @@ async function closeGracefully({ helper, snapFn, hwnd, pickMain, waitMs = 5000, 
   return { how: 'stuck', pids: (snap && snap.pids) || [] };
 }
 
-module.exports = { HOLD_STEPS, DEFAULT_HOLD, holdMs, nextHold, holdLabel, triggers, suspendWanted, pausePids, triggerAccepted, placeBack, closeGracefully, NEVER_PAUSE };
+// Alt+F4 while the game is in front, then the game exits soon after: stay on the desktop.
+const ALTF4_EXIT_MS = 8000;
+function skipMenuOnExit({ quiet = false, altF4At = 0, now = 0, windowMs = ALTF4_EXIT_MS } = {}) {
+  if (quiet) return false;
+  return altF4At > 0 && now - altF4At >= 0 && now - altF4At <= windowMs;
+}
+
+module.exports = { HOLD_STEPS, DEFAULT_HOLD, holdMs, nextHold, holdLabel, triggers, suspendWanted, pausePids, triggerAccepted, placeBack, closeGracefully, NEVER_PAUSE, ALTF4_EXIT_MS, skipMenuOnExit };

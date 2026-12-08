@@ -100,5 +100,17 @@ const ok = async (name, fn) => { await fn(); n++; console.log('ok', name); };
     assert.deepEqual(written, ['a\n', 'b\n', 'watch 1 1500 0 1000\n', 'watch 0 1000 2 600\n', 'watch 1 1000 1 1000\n', 'suspend 5,6\n', 'resume all\n', 'place 9 0 0 2560 1440\n']);
     proc.stdout.write('{"ok":true}\n{"ok":true}\n{"ok":true}\n{"ok":true}\n{"ok":true}\n{"ok":true}\n');
   });
+  await ok('Alt+F4 then a quick game exit: stay on the desktop', () => {
+    const ms = H.ALTF4_EXIT_MS;
+    assert.equal(ms, 8000);
+    assert.equal(H.skipMenuOnExit({ altF4At: 1000, now: 1000 }), true);
+    assert.equal(H.skipMenuOnExit({ altF4At: 1000, now: 1000 + ms }), true);
+    assert.equal(H.skipMenuOnExit({ altF4At: 1000, now: 1000 + ms + 1 }), false);
+    assert.equal(H.skipMenuOnExit({ altF4At: 0, now: 2000 }), false);
+    assert.equal(H.skipMenuOnExit({}), false);
+    assert.equal(H.skipMenuOnExit({ quiet: true, altF4At: 1000, now: 1500 }), false);
+    assert.equal(H.skipMenuOnExit({ altF4At: 5000, now: 4000 }), false); // timestamp in the future does not count
+  });
+
   console.log(`\n${n} homeflow tests passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
