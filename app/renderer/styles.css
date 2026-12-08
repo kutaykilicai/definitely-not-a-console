@@ -16,9 +16,10 @@ body.nocursor, body.nocursor * { cursor: none !important; }
 .ico { width: 100%; height: 100%; display: block; }
 
 /* Background */
-#bg, #bg > div { position: absolute; inset: 0; }
+#bg, #bg > div, #bg > video { position: absolute; inset: 0; }
 #bgfallback { background: radial-gradient(1400px 900px at 78% 30%, #16305a 0%, #0b1a33 45%, #02060f 100%); z-index: 0; transition: opacity 400ms var(--ease-out); }
 .bgimg { background-size: cover; background-position: 70% 22%; opacity: 0; z-index: 1; will-change: opacity; }
+video.bgimg { object-fit: cover; object-position: 70% 22%; }
 .bgimg.show { opacity: 1; transition: opacity 400ms var(--ease-out); }
 .bgimg.out { opacity: 0; transition: opacity 100ms linear; }
 #scrim, #scrim > div { position: absolute; inset: 0; pointer-events: none; }

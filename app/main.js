@@ -240,7 +240,7 @@ async function buildInit() {
     if (g.themeBg === 'off') art.background = null;
     all.push({
       ...g, order: i,
-      art: { icon: fileUrl(art.icon), background: fileUrl(art.background), logo: fileUrl(art.logo), cover: fileUrl(art.cover), exeIcon: art.icon ? null : await exeIcon(g.exe) },
+      art: { icon: fileUrl(art.icon), background: fileUrl(art.background), logo: fileUrl(art.logo), cover: fileUrl(art.cover), backgroundVideo: g.themeBg === 'off' ? null : fileUrl(g.backgroundVideo && fs.existsSync(g.backgroundVideo) ? g.backgroundVideo : null), exeIcon: art.icon ? null : await exeIcon(g.exe) },
       artPaths: art,
       installed: !!(g.exe && (fs.existsSync(g.exe) || process.env.PS5MENU_DEMO)),
       lastPlayed: state.lastPlayed[g.id] || 0,

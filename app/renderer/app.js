@@ -203,6 +203,45 @@
     Promise.all([ready, new Promise((r) => setTimeout(r, 150))]).then(show);
   }
 
+  // ---------- background video (optional per-game "backgroundVideo") ----------
+  // The video plays (looping, with its own sound) behind the UI while its game is focused on the PS5
+  // menu; its sound replaces the game's theme music. If it fails, the background image and music are used.
+  const bgVid = { url: null, failed: new Set(), ramp: 0, quiet: null };
+  function bgVideoLevel(to, sec) {
+    const v = $('#bgvid'); const v0 = v.volume; const steps = Math.max(1, Math.round(sec * 30)); let k = 0;
+    clearInterval(bgVid.ramp); bgVid.ramp = setInterval(() => { k++; v.volume = Math.max(0, Math.min(1, v0 + (to - v0) * k / steps)); if (k >= steps) clearInterval(bgVid.ramp); }, 33);
+  }
+  function bgVideoStop(clear) {
+    const v = $('#bgvid'); v.classList.remove('show'); v.classList.add('out'); bgVideoLevel(0, 0.3);
+    setTimeout(() => { if (bgVid.url) return; try { v.pause(); if (clear) { v.removeAttribute('src'); v.load(); } } catch { /* */ } }, 400);
+    bgVid.url = null; bgVid.quiet = null;
+  }
+  function bgVideoWanted() {
+    const g = consoleId === 'ps5' ? focusedGame() : null;
+    const u = g && g.art && g.art.backgroundVideo;
+    return u && !bgVid.failed.has(u) && themeOn() ? u : null;
+  }
+  function bgVideoSync() {
+    const v = $('#bgvid'); const u = bgVideoWanted();
+    if (u === bgVid.url) { if (u) bgVideoQuiet(); return; }
+    if (!u) { bgVideoStop(false); return; }
+    bgVid.url = u; v.src = u; v.volume = 0; v.muted = false;
+    v.onerror = () => { if (bgVid.url !== u) return; bgVid.failed.add(u); bgVideoStop(true); themeFocus(true); };
+    v.play().catch(() => { /* retried by bgVideoQuiet when the menu is shown again */ });
+    v.classList.remove('out'); void v.offsetWidth; v.classList.add('show');
+    bgVideoQuiet();
+  }
+  // Same quiet rule as the theme music: launch, intro, running game, hidden window.
+  function bgVideoQuiet() {
+    const v = $('#bgvid'); if (!bgVid.url) return;
+    const q = !!(launching || running || document.hidden || $('#intro').classList.contains('on') || $('#launch').classList.contains('on'));
+    q = q || !!bootP.on;
+    if (q === bgVid.quiet) return;
+    bgVid.quiet = q;
+    if (q) { bgVideoLevel(0, 0.3); setTimeout(() => { if (bgVid.quiet) v.pause(); }, 360); }
+    else { v.play().catch(() => {}); bgVideoLevel(MUSIC.target(), 1.4); }
+  }
+
   function renderHero() {
     const it = cur();
     const hero = $('#hero'); const logo = hero.querySelector('.logo'); const img = logo.querySelector('img');
@@ -265,7 +304,8 @@
   }
   function themeFocus(now) {
     const g = focusedGame();
-    MUSIC.focus(g ? g.id : null, g && g.theme ? g.theme.music : [], now);
+    bgVideoSync();
+    MUSIC.focus(g ? g.id : null, g && g.theme && !bgVid.url ? g.theme.music : [], now);
     // PS5: a game without a picture of its own shows its icon as the background; the theme colour
     // tints it (games with their own picture look exactly as before).
     const tint = $('#scrim .s-tint');
@@ -1305,6 +1345,7 @@
     let quiet = null;
     quietCheck = () => {
       const q = !!(bootP.on || $('#intro').classList.contains('on') || launching || running || $('#launch').classList.contains('on') || document.hidden);
+      bgVideoQuiet();
       if (q !== quiet) { if (quiet !== null || q) MUSIC.hold(q); quiet = q; if (!q) later('continue', 900, () => { if (!quiet && !overlays.length && !switching) continueCard(); }); }
     };
     setInterval(quietCheck, 150);
